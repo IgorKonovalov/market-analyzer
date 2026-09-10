@@ -63,6 +63,8 @@ export interface CreateWindowOptions {
   preloadPath: string
   rendererUrl?: string
   rendererFile: string
+  /** Window/taskbar icon. On packaged Windows builds the exe icon wins. */
+  iconPath?: string
 }
 
 export function createWindow(opts: CreateWindowOptions): BrowserWindow {
@@ -70,6 +72,7 @@ export function createWindow(opts: CreateWindowOptions): BrowserWindow {
     width: 1280,
     height: 800,
     show: false,
+    icon: opts.iconPath,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -138,9 +141,16 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
-export function getRendererPaths(): { rendererFile: string; preloadPath: string } {
+export function getRendererPaths(): {
+  rendererFile: string
+  preloadPath: string
+  iconPath: string
+} {
   return {
     rendererFile: join(__dirname, '..', 'renderer', 'index.html'),
     preloadPath: join(__dirname, '..', 'preload', 'index.cjs'),
+    // `resources/**/*` is in electron-builder's `files` glob, so this resolves
+    // identically from `dist/main/` in dev and from inside app.asar packaged.
+    iconPath: join(__dirname, '..', '..', 'resources', 'icon.png'),
   }
 }

@@ -25,6 +25,7 @@
     "lint": "eslint \"electron/**/*.ts\" \"renderer/**/*.{ts,tsx}\" \"shared/**/*.ts\"",
     "lint:fix": "pnpm lint --fix",
     "typecheck": "tsc --noEmit --project tsconfig.renderer.json && tsc --noEmit --project tsconfig.main.json && tsc --noEmit --project tsconfig.preload.json && tsc --noEmit --project tsconfig.test.json && tsc --noEmit --project tsconfig.e2e.json",
+    "gen-icons": "node scripts/gen-icons.mjs",
     "gen-types": "node scripts/gen-types.mjs",
     "gen-types:check": "node scripts/gen-types.mjs --check",
     "prepare": "cd .. && husky"
@@ -109,13 +110,15 @@
       "category": "public.app-category.finance",
       "target": [
         "dmg"
-      ]
+      ],
+      "icon": "resources/icon.png"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
-      "category": "Office"
+      "category": "Office",
+      "icon": "resources/icon.png"
     }
   }
 }

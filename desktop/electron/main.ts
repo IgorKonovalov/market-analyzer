@@ -69,6 +69,7 @@ if (isPrimaryInstance) {
         preloadPath: paths.preloadPath,
         rendererUrl,
         rendererFile: paths.rendererFile,
+        iconPath: paths.iconPath,
       })
       mainWindow = window
 
@@ -99,6 +100,7 @@ app.on('activate', () => {
         preloadPath: paths.preloadPath,
         rendererUrl,
         rendererFile: paths.rendererFile,
+        iconPath: paths.iconPath,
       })
     })
   }
