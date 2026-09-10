@@ -1,7 +1,7 @@
 [project]
 name = "market-analyser"
 version = "0.26.0"
-description = "Desktop trading-analysis app: Electron shell + Python sidecar."
+description = "Agent-driven desktop market-analysis workbench: a Python sidecar serving MCP tools and HTTP routes, with an Electron viewer."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
