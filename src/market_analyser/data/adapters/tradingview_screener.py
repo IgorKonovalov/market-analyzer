@@ -1,12 +1,10 @@
 """TradingView screener adapter — Plan 0009 phase 2 (ADR-0019, ADR-0007).
 
-Builds the scanner request with the `tradingview-screener` library's query
-builder, then executes the POST through `ResilientHttpClient` so the request
-inherits the shared TTL cache / retry / backoff / concurrency cap. The library's
-own `requests`-based execution path (`get_scanner_data`) is deliberately *not*
-used — every external HTTP request in this codebase goes through
-`ResilientHttpClient` per ADR-0019. The library here is purely a payload/URL
-builder, which also means it tracks upstream's scanner-endpoint changes for us.
+Builds the scanner request with the in-house `_tradingview_scan` builder
+(Plan 0116, ADR-0009 — replaced the `tradingview-screener` package), then
+executes the POST through `ResilientHttpClient` so the request inherits the
+shared TTL cache / retry / backoff / concurrency cap, per ADR-0019. Upstream
+scanner-endpoint changes surface through the `network`-marked live test.
 
 Package-internal per ADR-0007: downstream code reaches this through the
 `MarketDataProvider` Protocol, never by importing this class.
@@ -23,13 +21,11 @@ shorthand for equality.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
-from tradingview_screener.column import col
-from tradingview_screener.query import Query
-
 from market_analyser.data._http import ResilientHttpClient
+from market_analyser.data.adapters._tradingview_scan import TV_OPERATIONS, build_scan_request
 from market_analyser.data.sources import ScreenerSource
 from market_analyser.data.types import ScreenerRow
 
@@ -86,15 +82,7 @@ _BASE_COLUMNS: tuple[str, ...] = (
 
 _MAX_LIMIT = 500
 
-_Operator = Callable[[Any, Any], Any]
-_OPS: dict[str, _Operator] = {
-    "lt": lambda c, v: c < v,
-    "lte": lambda c, v: c <= v,
-    "gt": lambda c, v: c > v,
-    "gte": lambda c, v: c >= v,
-    "eq": lambda c, v: c == v,
-    "ne": lambda c, v: c != v,
-}
+_OPS = TV_OPERATIONS
 
 
 class TradingViewScreenerAdapter(ScreenerSource):
@@ -123,19 +111,18 @@ class TradingViewScreenerAdapter(ScreenerSource):
         on a malformed query and `ResilientHttpError` on upstream exhaustion."""
         self._validate(filters, market, limit)
         columns = self._columns_for(filters)
-        builder = Query().select(*columns).set_markets(market)
-        conditions = self._build_conditions(filters, exchange)
-        if conditions:
-            builder = builder.where(*conditions)
-        builder = builder.limit(limit)
-
-        payload = builder.query
+        url, payload = build_scan_request(
+            columns=columns,
+            market=market,
+            conditions=self._build_conditions(filters, exchange),
+            limit=limit,
+        )
         # The default client cache key (method, url, params) ignores the POST
         # body, so we pass an explicit key derived from the resolved payload —
         # identical screens within the TTL window then collapse to one call.
         cache_key = json.dumps(payload, sort_keys=True, default=str)
         response = self._http.post(
-            builder.url,
+            url,
             json=payload,
             cache_key=cache_key,
             expect_json=True,
@@ -165,22 +152,24 @@ class TradingViewScreenerAdapter(ScreenerSource):
                 columns.append(field)
         return columns
 
-    def _build_conditions(self, filters: Mapping[str, Any], exchange: str | None) -> list[Any]:
-        conditions: list[Any] = []
+    def _build_conditions(
+        self, filters: Mapping[str, Any], exchange: str | None
+    ) -> list[tuple[str, str, Any]]:
+        conditions: list[tuple[str, str, Any]] = []
         for field, spec in filters.items():
             if isinstance(spec, Mapping):
                 for op_name, value in spec.items():
-                    operator = _OPS.get(op_name)
-                    if operator is None:
+                    operation = _OPS.get(op_name)
+                    if operation is None:
                         raise ScreenerFilterError(
                             f"unknown operator {op_name!r} for field {field!r}; "
                             f"supported: {sorted(_OPS)}",
                         )
-                    conditions.append(operator(col(field), value))
+                    conditions.append((field, operation, value))
             else:
-                conditions.append(col(field) == spec)  # scalar shorthand = equality
+                conditions.append((field, "equal", spec))  # scalar shorthand = equality
         if exchange is not None:
-            conditions.append(col("exchange") == exchange)
+            conditions.append(("exchange", "equal", exchange))
         return conditions
 
     def _parse(self, payload: Any, columns: list[str]) -> list[ScreenerRow]:

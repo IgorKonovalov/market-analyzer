@@ -1,0 +1,261 @@
+{
+  "captured_from": "tradingview-screener==3.2.0",
+  "captured_on": "2026-12-06",
+  "plan": "0116",
+  "note": "Exact (url, wire body) the library-backed adapter sent. Parity golden; do not hand-edit.",
+  "cases": [
+    {
+      "input": {
+        "filters": {},
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"is_primary\",\"operation\":\"equal\",\"right\":true}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {},
+        "market": "crypto",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/crypto/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"is_primary\",\"operation\":\"equal\",\"right\":true}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"crypto\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {},
+        "market": "forex",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/forex/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"is_primary\",\"operation\":\"equal\",\"right\":true}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"forex\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {},
+        "market": "egypt",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/egypt/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"is_primary\",\"operation\":\"equal\",\"right\":true}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"egypt\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "RSI": {
+            "lt": 30
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"RSI\",\"operation\":\"less\",\"right\":30}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "RSI": {
+            "lte": 30
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"RSI\",\"operation\":\"eless\",\"right\":30}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "RSI": {
+            "gt": 70
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"RSI\",\"operation\":\"greater\",\"right\":70}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "RSI": {
+            "gte": 70
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"RSI\",\"operation\":\"egreater\",\"right\":70}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "close": {
+            "eq": 10.5
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"close\",\"operation\":\"equal\",\"right\":10.5}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "close": {
+            "ne": 0
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"close\",\"operation\":\"nequal\",\"right\":0}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "close": 50
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"close\",\"operation\":\"equal\",\"right\":50}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "exchange": "NYSE"
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"exchange\",\"operation\":\"equal\",\"right\":\"NYSE\"}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "RSI": {
+            "gte": 30,
+            "lt": 70
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"RSI\",\"operation\":\"egreater\",\"right\":30},{\"left\":\"RSI\",\"operation\":\"less\",\"right\":70}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {},
+        "market": "america",
+        "exchange": "NASDAQ",
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"exchange\",\"operation\":\"equal\",\"right\":\"NASDAQ\"}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "RSI": {
+            "lt": 30
+          }
+        },
+        "market": "crypto",
+        "exchange": "BINANCE",
+        "limit": 50
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/crypto/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\"],\"filter\":[{\"left\":\"RSI\",\"operation\":\"less\",\"right\":30},{\"left\":\"exchange\",\"operation\":\"equal\",\"right\":\"BINANCE\"}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"crypto\"],\"options\":{\"lang\":\"en\"},\"range\":[0,50],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "SMA50": {
+            "gt": 100
+          },
+          "market_cap_basic": {
+            "gte": 10000000000.0
+          },
+          "MACD.macd": {
+            "gt": 0
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 25
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\",\"SMA50\",\"MACD.macd\"],\"filter\":[{\"left\":\"SMA50\",\"operation\":\"greater\",\"right\":100},{\"left\":\"market_cap_basic\",\"operation\":\"egreater\",\"right\":10000000000.0},{\"left\":\"MACD.macd\",\"operation\":\"greater\",\"right\":0}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,25],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "relative_volume_10d_calc": {
+            "gt": 2
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 1
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\",\"relative_volume_10d_calc\"],\"filter\":[{\"left\":\"relative_volume_10d_calc\",\"operation\":\"greater\",\"right\":2}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,1],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    },
+    {
+      "input": {
+        "filters": {
+          "price_earnings_ttm": {
+            "lt": 15
+          }
+        },
+        "market": "america",
+        "exchange": null,
+        "limit": 500
+      },
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/america/scan",
+      "body": "{\"columns\":[\"name\",\"close\",\"change\",\"volume\",\"market_cap_basic\",\"RSI\",\"exchange\",\"price_earnings_ttm\"],\"filter\":[{\"left\":\"price_earnings_ttm\",\"operation\":\"less\",\"right\":15}],\"filter2\":{\"operands\":[{\"operation\":{\"operands\":[{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"common\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"stock\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has\",\"right\":[\"preferred\"]}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"dr\"}}],\"operator\":\"and\"}},{\"operation\":{\"operands\":[{\"expression\":{\"left\":\"type\",\"operation\":\"equal\",\"right\":\"fund\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"etf\",\"mutual\",\"closedend\"]}}],\"operator\":\"and\"}}],\"operator\":\"or\"}},{\"expression\":{\"left\":\"typespecs\",\"operation\":\"has_none_of\",\"right\":[\"pre-ipo\"]}}],\"operator\":\"and\"},\"ignore_unknown_fields\":false,\"markets\":[\"america\"],\"options\":{\"lang\":\"en\"},\"range\":[0,500],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"symbols\":{}}"
+    }
+  ]
+}
