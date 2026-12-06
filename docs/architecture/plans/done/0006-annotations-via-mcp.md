@@ -21,7 +21,7 @@ The plan's success criterion is the visible loop: an agent connected via MCP cal
 
 ## Decision
 
-Adopt **Option 1** from the interview ("thin MCP + annotations table + poll-based refresh") with the scope above. Phases interleave `dev` (sidecar + DB + MCP transport) and `ui-builder` (Settings page + chart markers) ownership and hand off cleanly at owner boundaries per the [cross-skill handoff protocol](../../../../.claude/skills/architect/references/templates/cross-skill-handoff.md). The first phase is the walking skeleton (MCP route + a single tool returning a literal) so that phase-1 failures surface the integration risks before the DB or UI work.
+Adopt **Option 1** from the interview ("thin MCP + annotations table + poll-based refresh") with the scope above. Phases interleave `dev` (sidecar + DB + MCP transport) and `ui-builder` (Settings page + chart markers) ownership and hand off cleanly at owner boundaries per the cross-skill handoff protocol (`.claude/skills/architect/references/templates/cross-skill-handoff.md`). The first phase is the walking skeleton (MCP route + a single tool returning a literal) so that phase-1 failures surface the integration risks before the DB or UI work.
 
 We rejected Option 2 (structured kinds + SSE push) because SSE adds an IPC mode the codebase doesn't have yet and the schema bets it makes are bets Plan B (strategy results) is better placed to validate. We rejected Option 3 (two smaller plans, MCP foundation first then annotations) because the visible end-to-end loop is the whole point; deferring it to Plan N+1 turns Plan N into pure plumbing and loses the walking-skeleton property.
 

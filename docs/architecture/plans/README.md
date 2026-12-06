@@ -294,7 +294,7 @@ Each phase carries `**Owner skill:**` with exactly one value, backticked. This t
 
 **The set is closed** ([ADR-0108](../adrs/0108-owner-skill-vocabulary-includes-doc-owners.md)): seven values, no others. `market-analyst`, `defi-analyst`, and `advisor` are deliberately absent — they own no committed source, writing only to gitignored `runs/`, so they never own a plan phase.
 
-Mixed-owner plans hand off at every boundary per the [cross-skill handoff protocol](../../../.claude/skills/architect/references/templates/cross-skill-handoff.md). Only `dev` ↔ `ui-builder` auto-hands-off in-session; **every other boundary — including `architect` and `skill-creator` — is manual** (emit the payload and stop). Missing, ambiguous, or out-of-vocabulary tags fail Mode 4 review as blockers.
+Mixed-owner plans hand off at every boundary per the cross-skill handoff protocol (`.claude/skills/architect/references/templates/cross-skill-handoff.md`). Only `dev` ↔ `ui-builder` auto-hands-off in-session; **every other boundary — including `architect` and `skill-creator` — is manual** (emit the payload and stop). Missing, ambiguous, or out-of-vocabulary tags fail Mode 4 review as blockers.
 
 ## Conventions
 

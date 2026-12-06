@@ -30,11 +30,9 @@ coverage.xml
 .DS_Store
 Thumbs.db
 
-# Claude Code: commit the project skills, ignore per-machine settings.
-# skill-creator is intentionally excluded (general-purpose meta tooling).
-.claude/*
-!.claude/skills/
-.claude/skills/skill-creator/
+# Claude Code harness: lives in a private repository and is linked in, not tracked here.
+.claude/
+CLAUDE.md
 skills-lock.json
 
 # Local secrets / app data
@@ -59,7 +57,7 @@ sidecar.lock.tmp
 
 # DeFi positions (sensitive — local only, never committed)
 # Holds the user's wallet → pool/position mapping consumed by the defi-analyst skill.
-# The template is at .claude/skills/defi-analyst/assets/positions.example.yaml.
+# The template ships with the defi-analyst skill (assets/positions.example.yaml).
 positions/
 
 # Run artifacts — backtest, analysis, and DeFi outputs are all local-only

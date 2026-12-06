@@ -94,7 +94,7 @@ The seam between the pure engine and the persistence + transport layer is the `B
 
 ## Implementation phases
 
-Each phase is one commit. Done-when conditions name the behavioral claim each test defends, not test file names — implementers pick paths consistent with the existing codebase. The [`feedback_tests_are_acceptance_criteria`](../../../.claude/skills/architect/references/templates/cross-skill-handoff.md) rule applies: every test body must defend the claim with a concrete `assert`/`expect`; stub specs and tautological assertions fail Mode 4 review.
+Each phase is one commit. Done-when conditions name the behavioral claim each test defends, not test file names — implementers pick paths consistent with the existing codebase. The `feedback_tests_are_acceptance_criteria` rule applies: every test body must defend the claim with a concrete `assert`/`expect`; stub specs and tautological assertions fail Mode 4 review.
 
 ### Phase 1 — `BacktestResult` schema + four pure metric helpers
 

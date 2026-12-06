@@ -65,7 +65,7 @@ The seam: every external HTTP request — TradingView, Yahoo, and every future T
 
 ## Implementation phases
 
-Each phase is one commit. The [`feedback_tests_are_acceptance_criteria`](../../../.claude/skills/architect/references/templates/cross-skill-handoff.md) rule applies — every done-when is a behavioral claim defended by a concrete assertion. Stub specs and tautological assertions fail Mode 4 review.
+Each phase is one commit. The `feedback_tests_are_acceptance_criteria` rule applies — every done-when is a behavioral claim defended by a concrete assertion. Stub specs and tautological assertions fail Mode 4 review.
 
 ### Phase 1 — `ResilientHttpClient` module + tests
 

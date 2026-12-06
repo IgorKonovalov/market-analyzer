@@ -391,7 +391,7 @@ pnpm gen-types:check          # CI check that committed types are in sync
 
 ### Non-negotiables
 
-These apply to every change (also in [`CLAUDE.md`](CLAUDE.md)):
+These apply to every change (also in `CLAUDE.md`):
 
 - **No lookahead bias.** Decisions at bar `i` only see `bars[0..=i]`; indicators are trailing, never centered.
 - **Determinism.** Same inputs → byte-identical outputs (modulo documented run provenance). No `set` iteration, no wall-clock reads, no unseeded randomness in the financially-meaningful path.

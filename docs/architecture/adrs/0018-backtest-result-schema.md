@@ -12,7 +12,7 @@
 
 Three forces shape the decision:
 
-1. **Determinism is non-negotiable.** Same inputs → byte-identical outputs ([`CLAUDE.md`](../../../CLAUDE.md) cross-cutting rule). A re-run from the same `spec.json` must produce the same `result.json`, modulo a small set of non-deterministic fields (run identity, wall-clock timestamps, engine version). The schema must make this property cheap to assert.
+1. **Determinism is non-negotiable.** Same inputs → byte-identical outputs (`CLAUDE.md` cross-cutting rule). A re-run from the same `spec.json` must produce the same `result.json`, modulo a small set of non-deterministic fields (run identity, wall-clock timestamps, engine version). The schema must make this property cheap to assert.
 2. **The result has three consumers with different shapes.** (a) The MCP `run_backtest` tool returns a summary to the agent (small, JSON-serializable, latency-sensitive). (b) The UI's backtest results view consumes the full curve + trade log + metrics (bigger, fetched on demand). (c) The SQLite index supports "list recent backtests for AAPL" queries (just a row's worth of searchable fields). One schema must serve all three without forcing every consumer to load the largest representation.
 3. **The `run.completed v1` envelope is already wire-frozen.** [ADR-0017](0017-live-ui-updates-via-sse.md) fixed the envelope payload as `{kind: "backtest" | "analysis" | "defi", run_id, artifact_path}`. This ADR must keep its choices consistent with that wire — specifically, `run_id` and `artifact_path` (relative to `runs/`) are load-bearing, and the on-disk layout under `runs/<run_id>/` must hold whatever the UI fetches when it routes on the envelope.
 

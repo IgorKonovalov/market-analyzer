@@ -127,6 +127,6 @@ makes the presentational `label` load-bearing for identity — the wrong field t
 ## Notes
 
 - No-lookahead is preserved by construction: `detect_patterns` is trailing, and a sweep reports a
-  pattern at bar `i` only from `bars[0..=i]` ([cross-cutting non-negotiables](../../../CLAUDE.md)).
+  pattern at bar `i` only from `bars[0..=i]` (cross-cutting non-negotiables (`CLAUDE.md`)).
 - The span-rendering primitive feasibility (lightweight-charts `ISeriesPrimitive` vs a canvas
   overlay) is a Plan 0049 phase-5 implementation risk, not a decision this ADR makes.

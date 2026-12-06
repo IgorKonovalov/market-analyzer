@@ -86,7 +86,7 @@ The buffer is the only new in-memory data structure. Everything else is either a
 
 ## Implementation phases
 
-Each phase is one commit. Cross-skill handoff at the phase 2 → 3 boundary and at the phase 3 → 4 boundary per the [cross-skill handoff protocol](../../../.claude/skills/architect/references/templates/cross-skill-handoff.md). Done-when conditions name the behavioural claim each test defends, not the file paths.
+Each phase is one commit. Cross-skill handoff at the phase 2 → 3 boundary and at the phase 3 → 4 boundary per the cross-skill handoff protocol (`.claude/skills/architect/references/templates/cross-skill-handoff.md`). Done-when conditions name the behavioural claim each test defends, not the file paths.
 
 ### Phase 1 — UI event vocabulary + agent-mode state + `POST /ui_events`
 

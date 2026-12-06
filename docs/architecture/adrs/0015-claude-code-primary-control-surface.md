@@ -89,5 +89,5 @@ Rejected because the role inversion is the load-bearing decision; the technical 
 ## Notes
 
 - The "Claude Desktop" framing in [ADR-0014](0014-mcp-as-second-sidecar-protocol.md) was correct at the time but is no longer the primary use case. ADR-0014's text is unchanged (ADRs are append-only); the cross-reference here is the marker.
-- This ADR does not change the [skill ecosystem](../../../CLAUDE.md) — `architect`, `dev`, `ui-builder`, `strategy-author`, `backtester`, `market-analyst`, `defi-analyst`, `skill-creator` keep their domains. Future drift may move some skill descriptions to call out "via the MCP tool surface" but that is a separate concern from this ADR.
+- This ADR does not change the skill ecosystem (`CLAUDE.md`) — `architect`, `dev`, `ui-builder`, `strategy-author`, `backtester`, `market-analyst`, `defi-analyst`, `skill-creator` keep their domains. Future drift may move some skill descriptions to call out "via the MCP tool surface" but that is a separate concern from this ADR.
 - The user's flow that motivates this ADR: open Claude Code, ask "visualize an AAPL setup with EMA20 and a 30-day window", see the chart appear in Electron; continue the dialog "now add EMA50 and zoom to last 10 days", see live re-draw. This is the test we are designing for.

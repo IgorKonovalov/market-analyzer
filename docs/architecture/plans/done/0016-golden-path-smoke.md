@@ -77,7 +77,7 @@ The smoke is a **client of the running stack**, not a new component inside it. I
 
 ## Implementation phases
 
-Each phase is one commit. The [`feedback_tests_are_acceptance_criteria`](../../../.claude/skills/architect/references/templates/cross-skill-handoff.md) rule applies: every done-when is a behavioral claim defended by a concrete assertion or a reproducible command.
+Each phase is one commit. The `feedback_tests_are_acceptance_criteria` rule applies: every done-when is a behavioral claim defended by a concrete assertion or a reproducible command.
 
 ### Phase 1 — Smoke driver + step assertions
 

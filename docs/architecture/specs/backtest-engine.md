@@ -8,7 +8,7 @@
 This is the repo's most safety-critical behavioral contract. The three claims
 below — re-run determinism, no lookahead, and no hidden non-determinism in the
 financially-meaningful path — are the cross-cutting non-negotiables from
-[`CLAUDE.md`](../../../CLAUDE.md) as they land in the backtest engine specifically.
+`CLAUDE.md` as they land in the backtest engine specifically.
 A reader should be able to restate the determinism contract from this file alone.
 
 ## Invariants

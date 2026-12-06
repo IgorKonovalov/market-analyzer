@@ -100,7 +100,7 @@ The coordinator is the new seam — the only new module on the sidecar side. Eve
 
 ## Implementation phases
 
-Each phase is one commit, conventional-commit style. Cross-skill handoff at the phase 3 → 4 boundary per the [cross-skill handoff protocol](../../../.claude/skills/architect/references/templates/cross-skill-handoff.md). Done-when conditions name the behavioural claim each test defends, not the file paths.
+Each phase is one commit, conventional-commit style. Cross-skill handoff at the phase 3 → 4 boundary per the cross-skill handoff protocol (`.claude/skills/architect/references/templates/cross-skill-handoff.md`). Done-when conditions name the behavioural claim each test defends, not the file paths.
 
 ### Phase 1 — Backfill event types + typed adapter errors
 
