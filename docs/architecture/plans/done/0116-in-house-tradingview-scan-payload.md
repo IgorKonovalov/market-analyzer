@@ -1,6 +1,6 @@
 # 0116 — In-house TradingView scan payload (drop `tradingview-screener`)
 
-> **Status:** in-progress
+> **Status:** done (2026-12-06) — `1da97e5` ph1 (in-house builder, parity-pinned on 18 golden wire bodies) → `383dc38` ph2 (dep dropped + CVE relock, pip-audit clean); ph3 live smoke green at close and `main` pushed. Mode 4: no blockers; confirmed the pre-existing crypto/forex `filter2` empty-result bug (followup).
 > **Created:** 2026-12-06
 > **Owner skill(s):** dev, human
 > **Related ADRs:** [0009](../adrs/0009-rewrite-data-layer-in-house.md) (realized), [0019](../adrs/0019-external-http-adapter-resilience.md), [0007](../adrs/0007-market-data-provider.md), [0012](../adrs/0012-dependency-cooldown.md), [0013](../adrs/0013-pin-direct-dependencies.md)
@@ -101,3 +101,12 @@ def build_scan_request(
 
 - If the phase-3 crypto smoke returns empty: plan a market-aware `filter2` (stock types for equity markets only).
 - Restore the weekly `exclude-newer` cadence — it drifted 107 days this time and 63 days last time; consider a reminder or a scheduled chore.
+
+## Close review (2026-12-06)
+
+- **Verdict:** clean — no blockers. Phases 1–2 match the plan; 29 parity/adapter/integration tests pass; no residual `tradingview_screener` imports; `pandas`/`requests` correctly retained (still required by `statsmodels`, `vadersentiment`, `pip-audit`).
+- **Phase 3:** `pytest -m network tests/data/test_tradingview_screener_live.py` passes; adapter screen `{"RSI": {"lt": 30}}`, america, limit 10 → 10 rows, base columns populated (run via the adapter; the MCP server was down that session). `main` already pushed at `383dc38`.
+- **Plan erratum (phase 1 done-when):** the plan required builder-dict key order to be string-identical, claiming it feeds the cache key. It does not — both the wire body (`data/_http.py`, `sort_keys=True`) and the adapter's cache key sort keys, so dict order is unobservable. The implementation pinned the actual wire body instead, which is the correct invariant.
+- **Confirmed pre-existing bug:** a `market="crypto"` screen with no filters returns **0 rows**. The parity-kept default `filter2` restricts to stock/DR/fund types for every market. Not a regression; routed to a followup plan (market-aware `filter2`), which must deliberately re-capture the crypto/forex golden cases.
+- **Nits (not blocking):** `TV_OPERATIONS` is a public mutable dict aliased as the adapter's `_OPS` (a `MappingProxyType` would make it read-only); the `383dc38` body omits the new Python ≥ 3.15 `anyio 4.16.0` lock fork (harmless, within cutoff).
+- **Living specs:** `specs/data-provider.md` unaffected (no behavioral change) — `Reconciled-through:` intentionally not bumped.
