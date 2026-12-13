@@ -195,8 +195,8 @@ The orphaned `SectorMomentum` and `ConstituentReturn` types in `analysis/types.p
 |---|---|---|---|
 | 0: Acquisition: captions, stills, manifest | dev | done 2026-12-13 | 397a8c0; private repo a819d58..c91a2ec |
 | 1: Reading the foundation | architect | done 2026-12-13 | f81784f; private repo e185184, b7d8ac6, 62f12e3 |
-| 2: Reading the walkthroughs | architect | done 2026-12-13 | committed with this row; private repo e361b78 |
-| 3: Human review of the digest | human | not started |  |
+| 2: Reading the walkthroughs | architect | done 2026-12-13 | ee5a55d; private repo e361b78 |
+| 3: Human review of the digest | human | done 2026-12-13 | committed with this row; private repo edbe581, 58b9ec9 |
 | 4: ADR-0110 | architect | not started |  |
 | 5: Concept cards from the digest | skill-creator | not started |  |
 | 6: Detectors | dev | not started |  |
@@ -221,6 +221,9 @@ _(Deviations from the plan, with the commit. Done-whens not satisfiable as state
 - Phase 2, verdict-driving rows: no walkthrough states a reward-to-risk ratio, so the 3:1 gate and the obstacle check are `not shown` (the gate rests on the phase 1 still check); stage analysis is `not shown`, so item 1's stage input rests on the foundation alone.
 - Phase 2, `conflicts.md` gains one `contradicts` entry and two owner questions raised by nuances: the moving average as the thesis level and stop (reported by four themes; affects item 6 and `stop_candidates`) and the label below a rising 200 SMA; 62 entries, 12 verdict-affecting.
 - Phase 2, files beyond the list: `_reader/walkthrough-addendum.md`, `_reader/verdict-prompt.md`, `_reader/process-prompt.md` (the prompts the run used).
+- Phase 3, review run as an owner-and-architect session: the owner chose every checklist-driving row one at a time from a recommendation, and the detector, position-management and card-only rows module by module; the architect recorded the choices in `parameters.md` `## Owner decisions (phase 3)` and `conflicts.md` (private repo edbe581, 58b9ec9).
+- Phase 3, owner changes from the proposed defaults: MA flat threshold 1% per 10 bars (not 0.5%); stage MA 30w on 1w and 210 on 1d (plan bracket said 150); stop buffer 1% beyond the zone's far edge; blue-sky first target the 1.618 extension; regular divergence on OBV and RSI, OBV first; the 2-day time stop dropped; base rates qualitative only on cards. Plan brackets otherwise accepted as written: 2 prior tests, 2 closes, 3%, 1.5x volume, 3:1 gate, 2-3 watch band.
+- Phase 3, no still re-check in this session: the verdict-driving sources (3:1 gate, stop at invalidation) were checked against the stills in phase 1 and accepted as `verified`.
 - Phase 0, runtime dependencies beyond yt-dlp and ffmpeg: `deno`, `yt-dlp-ejs`, `python-curl_cffi`, `whisper-cpp`, `ggml-vulkan` (all Arch official repos) and the whisper model file, all outside the repo.
 
 ### Close triggers
