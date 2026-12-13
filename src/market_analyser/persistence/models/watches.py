@@ -39,6 +39,8 @@ class WatchRow(Base):
     last_state: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     note: Mapped[str | None] = mapped_column(String, nullable=True)
+    # JSON evaluator memory for the kinds a bool cannot hold (migration 0015).
+    state: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class AlertRow(Base):

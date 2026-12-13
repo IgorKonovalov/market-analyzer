@@ -31,7 +31,13 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from market_analyser.alerts.types import NOTE_MAX_LENGTH, Alert, Watch, validate_watch_params
+from market_analyser.alerts.types import (
+    NOTE_MAX_LENGTH,
+    STRUCTURE_BREAK_TIMEFRAMES,
+    Alert,
+    Watch,
+    validate_watch_params,
+)
 from market_analyser.data.timeframes import registry_timeframes
 from market_analyser.persistence.models.watches import AlertRow, WatchRow
 
@@ -73,6 +79,8 @@ class WatchesRepository:
             raise ValueError("created_at must be timezone-aware (UTC)")
         _validate_note(note)
         params_model = validate_watch_params(kind, params)
+        if kind == "structure_break" and timeframe not in STRUCTURE_BREAK_TIMEFRAMES:
+            raise ValueError(f"structure_break reads 4h or 1d swings, got timeframe {timeframe!r}")
 
         row = WatchRow(
             symbol=symbol,
@@ -144,6 +152,20 @@ class WatchesRepository:
             session.commit()
             return True
 
+    def set_state(
+        self, watch_id: int, *, last_state: bool | None, state: Mapping[str, Any] | None
+    ) -> bool:
+        """Persist both halves of the evaluator memory in one write: the edge bool
+        and the per-kind JSON state. False when the watch is gone (a benign race)."""
+        with self._session_factory() as session:
+            row = session.get(WatchRow, watch_id)
+            if row is None:
+                return False
+            row.last_state = last_state
+            row.state = json.dumps(dict(state), sort_keys=True) if state is not None else None
+            session.commit()
+            return True
+
     def set_last_state(self, watch_id: int, *, last_state: bool) -> bool:
         """Persist the edge-detector's memory after an evaluation. Returns
         False when the watch is absent (e.g. deleted mid-tick — a no-op, not
@@ -210,6 +232,40 @@ class AlertsRepository:
             total = session.scalar(count_stmt) or 0
             return [_row_to_alert(row) for row in session.scalars(stmt)], total
 
+    def recent_with_fingerprint(
+        self, *, watch_id: int, fingerprint: str, since: datetime
+    ) -> Alert | None:
+        """The newest alert of `watch_id` fired at or after `since` whose payload
+        carries `fingerprint`, or `None`. The dedup probe: a repeat inside the
+        window bumps that alert's counter instead of appending a new one."""
+        stmt = (
+            select(AlertRow)
+            .where(AlertRow.watch_id == watch_id, AlertRow.fired_at >= since)
+            .order_by(AlertRow.fired_at.desc(), AlertRow.id.desc())
+        )
+        with self._session_factory() as session:
+            for row in session.scalars(stmt):
+                alert = _row_to_alert(row)
+                if alert.payload.get("fingerprint") == fingerprint:
+                    return alert
+        return None
+
+    def bump_repeat(self, alert_id: int, *, at: datetime) -> Alert | None:
+        """Count one more occurrence on an existing alert (`repeat_count`,
+        `last_repeat_at` in its payload). `None` when the alert is gone."""
+        if at.tzinfo is None:
+            raise ValueError("at must be timezone-aware (UTC)")
+        with self._session_factory() as session:
+            row = session.get(AlertRow, alert_id)
+            if row is None:
+                return None
+            payload: dict[str, Any] = json.loads(row.payload)
+            payload["repeat_count"] = int(payload.get("repeat_count", 1)) + 1
+            payload["last_repeat_at"] = at.isoformat()
+            row.payload = json.dumps(payload, sort_keys=True)
+            session.commit()
+            return _row_to_alert(row)
+
 
 def _validate_note(note: str | None) -> None:
     if note is not None and len(note) > NOTE_MAX_LENGTH:
@@ -234,6 +290,7 @@ def _row_to_watch(row: WatchRow) -> Watch:
         last_state=row.last_state,
         created_at=_ensure_utc(row.created_at),
         note=row.note,
+        state=json.loads(row.state) if row.state is not None else None,
     )
 
 

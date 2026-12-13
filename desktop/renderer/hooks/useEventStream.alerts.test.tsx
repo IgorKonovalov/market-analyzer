@@ -15,6 +15,9 @@ const VALID_PAYLOAD = {
   fired_at: '2026-07-02T00:00:00Z',
   condition: 'rsi 28.44 < 30',
   values: { rsi: 28.44, level: 30 },
+  severity: 'info',
+  fingerprint: 'indicator_threshold|BTC-USD|30|rsi<',
+  repeat_count: 1,
 }
 
 function envelope(payload: unknown): {

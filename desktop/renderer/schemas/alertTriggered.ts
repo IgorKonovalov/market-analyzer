@@ -21,10 +21,20 @@ export const AlertTriggeredPayloadSchema = z
     watch_id: z.number().int(),
     symbol: z.string().min(1),
     timeframe: z.string().min(1),
-    kind: z.enum(['indicator_threshold', 'pattern']),
+    kind: z.enum([
+      'indicator_threshold',
+      'pattern',
+      'level_cross',
+      'structure_break',
+      'position_stop_distance',
+      'funding_extreme',
+    ]),
     fired_at: z.string().min(1),
     condition: z.string(),
     values: z.record(z.number()),
+    severity: z.enum(['info', 'warning', 'critical']),
+    fingerprint: z.string().nullable(),
+    repeat_count: z.number().int().min(1),
   })
   .strict()
 

@@ -25,7 +25,7 @@ export function registerNotificationHandlers(getMainWindow: GetMainWindow): void
   ipcMain.handle(
     IPC_CHANNELS.NOTIFICATION_SHOW,
     async (_event, raw: unknown): Promise<NotificationShowResult> => {
-      const { title, body } = NotificationShowSchema.parse(raw)
+      const { title, body, urgency } = NotificationShowSchema.parse(raw)
 
       const window = getMainWindow()
       const liveWindow = window !== null && !window.isDestroyed() ? window : null
@@ -36,7 +36,7 @@ export function registerNotificationHandlers(getMainWindow: GetMainWindow): void
         return { shown: false }
       }
 
-      const notification = new Notification({ title, body })
+      const notification = new Notification({ title, body, urgency: urgency ?? 'normal' })
       notification.on('click', () => {
         const target = getMainWindow()
         if (target === null || target.isDestroyed()) return

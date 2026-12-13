@@ -20,6 +20,9 @@ function payload(overrides: Partial<AlertTriggeredPayloadV1> = {}): AlertTrigger
     fired_at: '2026-07-02T00:00:00Z',
     condition: 'rsi 28.44 < 30',
     values: { rsi: 28.44, level: 30 },
+    severity: 'info',
+    fingerprint: null,
+    repeat_count: 1,
     ...overrides,
   }
 }

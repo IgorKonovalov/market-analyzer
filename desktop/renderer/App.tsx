@@ -68,7 +68,20 @@ export function App(): JSX.Element {
     onOhlcvBackfillFailed: (payload) => notifyBackfill({ kind: 'failed', payload }),
     // Plan 0060: validated alert payloads fan out on the alertBus — the
     // AlertToaster (any view) and AlertsView's live-prepend both subscribe.
-    onAlertTriggered: (payload) => notifyAlert(payload),
+    onAlertTriggered: (payload) => {
+      notifyAlert(payload)
+      // Critical alerts (a position near its stop or liquidation) also go to the
+      // OS; main shows it only when the viewer is unfocused or minimised.
+      if (payload.severity === 'critical') {
+        void window.api.notification
+          .show({
+            title: `${payload.symbol} ${payload.timeframe}: critical alert`.slice(0, 80),
+            body: payload.condition.slice(0, 400),
+            urgency: 'critical',
+          })
+          .catch((err: unknown) => console.warn('[App] OS notification failed', err))
+      }
+    },
     onUpdateDropped: () => {
       console.warn('[App] chart.update_dropped — sidecar queue was full')
     },

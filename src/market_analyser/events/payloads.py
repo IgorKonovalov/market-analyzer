@@ -18,6 +18,7 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from market_analyser.alerts.types import Severity, WatchKind
 from market_analyser.analysis.types import Divergence
 from market_analyser.events.chart_types import OverlaySpec, TrendlineSpec
 from market_analyser.events.drawing_types import DrawingSpec
@@ -211,10 +212,16 @@ class AlertTriggeredPayloadV1(BaseModel):
     watch_id: int
     symbol: str
     timeframe: str
-    kind: Literal["indicator_threshold", "pattern"]
+    kind: WatchKind
     fired_at: datetime
     condition: str
     values: dict[str, float]
+    # Delivery tier: `critical` raises an OS notification in the viewer (ADR-0094).
+    severity: Severity = "info"
+    # Dedup key `kind|symbol|level|direction`: a repeat inside the watch's window
+    # bumps `repeat_count` on the stored alert instead of firing again.
+    fingerprint: str | None = None
+    repeat_count: int = 1
 
 
 TYPE_REGISTRY: dict[str, type[BaseModel]] = {

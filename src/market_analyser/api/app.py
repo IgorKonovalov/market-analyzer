@@ -235,6 +235,8 @@ def create_app(
             event_bus=effective_event_bus,
             ui_event_buffer=ui_event_buffer,
             backfill_coordinator=backfill_coordinator,
+            positions_repository=positions_repository,
+            metric_points_repository=metric_points_repository,
         )
         if watches_repository is not None and alerts_repository is not None
         else None

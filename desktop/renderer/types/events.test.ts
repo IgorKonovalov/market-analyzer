@@ -434,8 +434,11 @@ describe('SSE envelope schema parity (TS ↔ pydantic)', () => {
   it('AlertTriggeredPayloadV1 fields match (all required; kind is a closed literal set)', () => {
     expect(propertyNames(dumped.AlertTriggeredPayloadV1)).toEqual([
       'condition',
+      'fingerprint',
       'fired_at',
       'kind',
+      'repeat_count',
+      'severity',
       'symbol',
       'timeframe',
       'values',
@@ -451,7 +454,14 @@ describe('SSE envelope schema parity (TS ↔ pydantic)', () => {
       'watch_id',
     ])
     expect(literalValues(dumped.AlertTriggeredPayloadV1, 'kind')).toEqual(
-      ['indicator_threshold', 'pattern'].sort(),
+      [
+        'indicator_threshold',
+        'pattern',
+        'level_cross',
+        'structure_break',
+        'position_stop_distance',
+        'funding_extreme',
+      ].sort(),
     )
   })
 })

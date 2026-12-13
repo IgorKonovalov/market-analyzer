@@ -13,6 +13,9 @@ export const NotificationShowSchema = z
   .object({
     title: z.string().min(1).max(NOTIFICATION_TITLE_MAX),
     body: z.string().min(1).max(NOTIFICATION_BODY_MAX),
+    // `critical` keeps the toast on screen until dismissed where the OS honours
+    // urgency (Linux); a critical alert is one that must not slide past unseen.
+    urgency: z.enum(['normal', 'critical']).optional(),
   })
   .strict()
 

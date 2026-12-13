@@ -41,19 +41,41 @@ MAX_ALERTS = 200
 
 CREATE_WATCH_DESCRIPTION = (
     "Create a persisted watch the sidecar's alerting scheduler evaluates on an "
-    "interval (ADR-0055). Two kinds: 'indicator_threshold' (params: "
-    "{indicator, operator, level} with operator one of < <= > >= and indicator "
-    f"one of {', '.join(sorted(INDICATOR_IDS))}), 'pattern' (params: {{pattern}} "
-    f"one of {', '.join(sorted(PATTERN_NAMES))}). Alerts are EDGE-TRIGGERED: one alert per "
-    "false->true transition of the condition, evaluated on closed bars only. "
-    "interval_seconds defaults to the timeframe's bar period. Alerts are "
-    "condition facts, never buy/sell advice. Delivery: `alert.triggered v1` "
-    "SSE event (viewer toast) + the pending-events poll + `list_alerts` "
+    "interval (ADR-0055). Kinds and params: "
+    "'indicator_threshold' {indicator, operator, level} (operator < <= > >=, "
+    f"indicator one of {', '.join(sorted(INDICATOR_IDS))}); "
+    f"'pattern' {{pattern}} (one of {', '.join(sorted(PATTERN_NAMES))}); "
+    "'level_cross' {level, direction?: above|below|either, hysteresis_pct?=0.5, "
+    "hysteresis_atr?, cooldown_seconds?=3600} on the live price, past a band so "
+    "a print hugging the level does not flap; "
+    "'structure_break' {direction?: up|down|either} on 4h or 1d only: a close "
+    "beyond the last confirmed swing pivot, once per pivot; "
+    "'position_stop_distance' {position_id, reference?: stop|liquidation|either, "
+    "within_atr?=1.0, within_pct?} (critical: an OS notification), symbol must "
+    "match the position's; "
+    "'funding_extreme' {percentile?=95, window_days?=90}: the latest funding print "
+    "ranked against the trailing window of the symbol's perp. "
+    "Alerts fire on the edge (a fresh watch arms first, except "
+    "position_stop_distance, which fires at once when already near). A repeat "
+    "of the same fingerprint (kind, symbol, level, direction) inside the "
+    "cooldown, or one bar, bumps `repeat_count` on the stored alert instead. "
+    "Payloads carry `severity` (info|warning|critical). interval_seconds "
+    "defaults to the timeframe's bar period (60 s for level_cross and "
+    "position_stop_distance, 1 h for funding_extreme). Alerts are condition facts, never "
+    "buy/sell advice. Delivery: `alert.triggered v1` SSE event (viewer toast; "
+    "critical also an OS notification) + the pending-events poll + `list_alerts` "
     f"history. Supported timeframes: {supported_timeframes_label()}. Optional "
     f"`note` (<= {NOTE_MAX_LENGTH} chars): free-text context for WHY the watch "
-    "exists (e.g. 'ETH long scenario A - neckline retest'), shown in the "
-    "viewer's watch list and editable there."
+    "exists, shown in the viewer's watch list and editable there."
 )
+
+# Kinds that read the live price, or the funding cadence, tick faster than one bar
+# by default: a 4h level cross or stop approach found four hours late is no alert.
+_LIVE_KIND_INTERVAL_SECONDS: dict[str, int] = {
+    "level_cross": 60,
+    "position_stop_distance": 60,
+    "funding_extreme": 3600,
+}
 
 LIST_WATCHES_DESCRIPTION = (
     "List the persisted watches (id, symbol, timeframe, kind, params, "
@@ -118,7 +140,9 @@ def _create_watch_response(
     effective_interval = (
         interval_seconds
         if interval_seconds is not None
-        else int(timeframe_spec(timeframe).bar_duration.total_seconds())
+        else _LIVE_KIND_INTERVAL_SECONDS.get(
+            kind, int(timeframe_spec(timeframe).bar_duration.total_seconds())
+        )
     )
     resolved_now = now if now is not None else datetime.now(UTC)
     return watches_repository.create(

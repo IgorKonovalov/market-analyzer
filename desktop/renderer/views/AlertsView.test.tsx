@@ -91,6 +91,9 @@ function livePayload(overrides: Partial<AlertTriggeredPayloadV1> = {}): AlertTri
     fired_at: '2026-07-03T00:00:00Z',
     condition: 'rsi 27.10 < 30',
     values: { rsi: 27.1, level: 30 },
+    severity: 'info',
+    fingerprint: null,
+    repeat_count: 1,
     ...overrides,
   }
 }

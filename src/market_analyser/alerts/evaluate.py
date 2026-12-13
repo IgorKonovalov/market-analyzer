@@ -105,7 +105,9 @@ def evaluate_watch_detail(watch: Watch, bars: Sequence[Bar], *, now: datetime) -
     params = watch.params
     if isinstance(params, IndicatorThresholdParams):
         return _evaluate_indicator_threshold(params, closed_bars)
-    return _evaluate_pattern(params, closed_bars)
+    if isinstance(params, PatternParams):
+        return _evaluate_pattern(params, closed_bars)
+    raise ValueError(f"{watch.kind} is a stateful kind; evaluate it with alerts.kinds")
 
 
 def should_fire(last_state: bool | None, current: bool) -> bool:

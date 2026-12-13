@@ -330,7 +330,16 @@ export interface OhlcvBackfillFailedPayloadV1 {
 }
 
 /** Closed set — mirror of the pydantic `Literal` on `AlertTriggeredPayloadV1.kind`. */
-export type WatchKind = 'indicator_threshold' | 'pattern'
+export type WatchKind =
+  | 'indicator_threshold'
+  | 'pattern'
+  | 'level_cross'
+  | 'structure_break'
+  | 'position_stop_distance'
+  | 'funding_extreme'
+
+/** Delivery tier: `critical` also raises an OS notification (ADR-0094). */
+export type AlertSeverity = 'info' | 'warning' | 'critical'
 
 /** Mirror of the pydantic `AlertTriggeredPayloadV1` (Plan 0060 / ADR-0055): a
  * watch's condition transitioned false→true. Condition-only by construction
@@ -348,6 +357,10 @@ export interface AlertTriggeredPayloadV1 {
   fired_at: string
   condition: string
   values: Record<string, number>
+  severity: AlertSeverity
+  /** Dedup key `kind|symbol|level|direction`; repeats bump `repeat_count`. */
+  fingerprint: string | null
+  repeat_count: number
 }
 export type EnvelopeType =
   | 'chart.show'
