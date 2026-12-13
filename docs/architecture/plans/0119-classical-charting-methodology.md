@@ -29,7 +29,7 @@ After 0118 the agent has facts (levels, structure, patterns, derivatives context
 | `detect_chart_patterns` | Gains `confirmation`, `measured_move`, `obstacle` fields. |
 | `multi_timeframe_analysis` | Returns an explicit `htf_bias` / `mtf_structure` / `ltf_trigger` triple and whether they agree. |
 | **`trade_plan`** (new) | The checklist (below). Takes `symbol`, `timeframe`, optional `side` and optional `position_id`; publishes the plan's levels to the chart. Advisory-labelled (ADR-0029). |
-| `position_risk` | Gains `plan_checks`: the same checklist evaluated against an *open* position (thesis still valid? invalidation intact? HTF still agrees?) to frame hold / trim / exit. |
+| `position_risk` | Gains `plan_checks`: the same checklist evaluated against an *open* position (thesis still valid? invalidation intact? HTF still agrees? opposing pattern or failed retest at the level?) to frame hold / trim / exit; and `stop_candidates`: the structural stops for the open side (the level whose break would invalidate the thesis, the last confirmed higher low / lower high, a flipped level), each with the buffer applied and its distance in price, % and R. Facts only: the agent, using the management cards, says which stop and whether to hold. |
 
 ### The checklist (`TradePlan`)
 
@@ -86,7 +86,7 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 - **What:** read every short lesson and every wisdom lesson as captions **plus** contact sheets and write the digest. These two series are the **foundation**: only they define a rule.
 - **Files touched (private repo):** `knowledge/digest/lessons/<lesson-id>.md`, `knowledge/digest/themes/<theme>.md`, `knowledge/digest/coverage.md`, `knowledge/digest/parameters.md`, `knowledge/digest/conflicts.md`.
 - **Per lesson:** the rules taught (definition, identification, confirmation, stop, target, failure mode, base rate), each numeric value tagged `verified` (read off the chart or stated unambiguously), `unverified` (captions only, may be garbled) or `qualitative`, and the stills that show it by timestamp.
-- **Per theme** (candlesticks; chart patterns; confirmation and levels; trend, MAs and stages; volume; oscillators and divergence; accumulation / distribution; trading wisdom: risk, psychology, process): the consolidated rules with their source lesson ids and one worked example per rule, described in enough geometric detail to rebuild as synthetic bars.
+- **Per theme** (candlesticks; chart patterns; confirmation and levels; trend, MAs and stages; volume; oscillators and divergence; accumulation / distribution; trading wisdom: risk, psychology, process; **position management**: hold / trim / exit, stop placement and trailing on an open trade, partial profits, time stops): the consolidated rules with their source lesson ids and one worked example per rule, described in enough geometric detail to rebuild as synthetic bars.
 - **`parameters.md`:** one row per numeric threshold the checklist and detectors use (prior tests for a key level, N closes, % filter, volume ratio, stop buffer, R:R gate and watch band, stage MA periods, squeeze percentile, pattern tolerances), each with value, theme, source lesson ids and tag. It marks which rows drive a `trade_plan` item and which of those drive the **verdict**. Where the curriculum gives no number or leaves it to the trader, the row proposes a default, tagged `qualitative`; readers record what they see and do not dig further for exact values.
 - **Rules:** a lesson in both series is read once and listed under both; two foundation lessons that disagree go to `conflicts.md` with both ids; `no_captions` lessons are read from their stills and marked so in `coverage.md`.
 - **Done when:** every foundation lesson in the manifest has a lesson note and a `coverage.md` row mapping it to at least one theme (or `unavailable`); every numeric value carries a tag; `parameters.md` has a row for every bracketed value in this plan's checklist and module tables.
@@ -97,7 +97,7 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 - **What:** read the walkthroughs (captions plus contact sheets) against the theme digests. Walkthroughs **confirm**; they never introduce or overwrite a rule.
 - **Files touched (private repo):** `knowledge/digest/lessons/<walkthrough-id>.md`, `knowledge/digest/themes/<theme>.md` (a `## In the walkthroughs` section), `knowledge/digest/conflicts.md`, `knowledge/digest/coverage.md`, `knowledge/digest/process.md`.
 - **Per rule:** `confirms` / `nuances` / `contradicts` / `not shown`, each with walkthrough id and timestamp. A contradiction goes to `conflicts.md`; the rule is unchanged until phase 3. Something only the walkthroughs show becomes a `walkthrough-only` note, `qualitative`, never a rule.
-- **Also:** `process.md`, the top-down workflow as the walkthroughs apply it (trend → level → confirmation → stop → target → R:R → size), with one worked example traced end to end.
+- **Also:** `process.md`, the top-down workflow as the walkthroughs apply it (trend → level → confirmation → stop → target → R:R → size), with one worked example traced end to end; and the same for an **open position** (long already on: is the thesis intact, which structural stop, hold / trim / exit).
 - **Done when:** every walkthrough is in `coverage.md`; every theme rule has its walkthrough verdict; every `contradicts` has a `conflicts.md` entry.
 
 ### Phase 3 — Human review of the digest — 1 day
@@ -139,16 +139,16 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 ### Phase 8 — `trade_plan` and `position_risk.plan_checks` — 1–2 days
 
 - **Owner skill:** dev
-- **What:** `advisor/checklist.py` and the `trade_plan` MCP tool; `position_risk` gains `plan_checks`; both publish chart annotations (key level, invalidation, stop, targets, measured-move projection). Implements ADR-0110 exactly; it flips to `accepted` at close.
+- **What:** `advisor/checklist.py` and the `trade_plan` MCP tool; `position_risk` gains `plan_checks` and `stop_candidates`; both publish chart annotations (key level, invalidation, stop, targets, measured-move projection). Implements ADR-0110 exactly; it flips to `accepted` at close.
 - **Files touched:** `src/market_analyser/advisor/checklist.py`, `src/market_analyser/api/mcp_tools/trade_plan.py`, `src/market_analyser/api/mcp_tools/position_risk.py`, `tests/advisor/`.
-- **Done when:** `trade_plan("BTC-USD","1d","long")` returns in < 2 s warm with all ten checks populated; a `no_trade` fixture (R:R 1.4) and a `plan` fixture (R:R 3.2, confirmed, HTF agrees) pass, adjusted only if phase 3 moved the gate; gate green.
+- **Done when:** `trade_plan("BTC-USD","1d","long")` returns in < 2 s warm with all ten checks populated; a `no_trade` fixture (R:R 1.4) and a `plan` fixture (R:R 3.2, confirmed, HTF agrees) pass, adjusted only if phase 3 moved the gate; `position_risk` on a long from 84 000 above a flipped level at 82 000 and a higher low at 80 500 returns both as `stop_candidates`, nearest first, each with its R distance; gate green.
 
 ### Phase 9 — Skill wiring — ½ day
 
 - **Owner skill:** skill-creator
 - **What:** `chart-analyst/SKILL.md` loads cards on demand, requires every answer to name the thesis and the invalidation, forbids probabilities and conviction numbers; `tool-map.md` refreshed to the real field names from phases 6–8.
 - **Files touched (private repo):** `skills/chart-analyst/SKILL.md`, `references/tool-map.md`.
-- **Done when:** the skill answers "analyse BTC 1d and the risk on my long from 84k at 2×" with one `analyze_symbol`, one `position_risk`, one `trade_plan`, no file artifacts, in under 30 s wall time; a fresh session routes the three sample asks from 0118 phase 8 and produces a `trade_plan` with all ten checks on the first attempt. The close (Mode 4 review, ADR-0110 → `accepted`, `git mv` to `done/`) is the architect's ceremony, not a phase.
+- **Done when:** the skill answers "analyse BTC 1d and the risk on my long from 84k at 2×" with one `analyze_symbol`, one `position_risk`, one `trade_plan`, no file artifacts, in under 30 s wall time; the skill answers "I'm long ETH from 3 200, keep or exit, and where should my stop be?" by naming the thesis, whether it still holds, one structural stop from `stop_candidates` with its reason, and hold / trim / exit; a fresh session routes the three sample asks from 0118 phase 8 and produces a `trade_plan` with all ten checks on the first attempt. The close (Mode 4 review, ADR-0110 → `accepted`, `git mv` to `done/`) is the architect's ceremony, not a phase.
 
 ## Risks and open points
 
@@ -179,6 +179,7 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 - 2026-12-13: phase 0 (acquisition tooling and run) moved from skill-creator to dev; skill-creator only edits skills (phases 1, 2, 8 write the `chart-analyst` references and `SKILL.md`).
 - 2026-12-13: reading split from card writing: the architect reads every lesson into a private digest (phases 1–2), the human reviews the digest (phase 3), and skill-creator builds cards from the reviewed digest only (phase 5); dev reads thresholds and example geometry from the digest. Phases renumbered 0–9.
 - 2026-12-13: thresholds are approximate defaults, not truths: phase 3 becomes a defaults pass with source verification only for verdict-driving rows (R:R gate, stop rule); readers stop chasing exact values; the R:R watch band is labelled this plan's addition.
+- 2026-12-13: live position management is the primary use ("I am long, hold or exit, where is my stop?"): readers record management rules as their own kind; a `position-management` theme and an open-position walk-through in `process.md`; `position_risk` gains `stop_candidates`; phases 8 and 9 done-whens cover the open-position ask.
 
 ## Implementation log
 
