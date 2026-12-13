@@ -1,6 +1,6 @@
 # 0118 — Lean refocus, part 1: prune to crypto chart analysis + position risk
 
-> **Status:** in-progress (phase 0 landed 2026-12-13; phases 0b–8 pending)
+> **Status:** in-progress (2026-12-13)
 > **Created:** 2026-12-13
 > **Owner skill(s):** architect (phase 0), skill-creator (phases 0b, 8), dev (phases 1–7). Approvals (the "go" and the won't-do closes) are the owner's and are recorded in the decisions table, not as phases.
 > **Companion plan:** [0119 — Classical-charting methodology](0119-classical-charting-methodology.md) builds on the pruned base. 0118 ships first and stands alone.
@@ -234,6 +234,37 @@ Commit order keeps the suite green at every step:
 - No Telegram or other remote alert relay; OS notifications only (ADR-0094).
 - No read-only import of live positions from Binance; the two surviving secret keys gate the leverage-bracket fetch only. Import is a followup.
 - No repository split or history rewrite; the prune is in place.
+
+## Implementation log
+
+> Written by the phase's owner skill as its commit lands: one row per phase, then the close block. **The phases above are the contract; this section records what happened.** Observations, never conclusions: no pass list, no self-assessment. Deviations and unmet done-whens are always disclosed, with the commit and without justification. The `commit` cell says `committed with this row` when written; the next phase backfills the SHA. Resume notes for a session cleared mid-phase go under `### Notes` and are deleted when the phase lands.
+
+| phase | owner | state | commit |
+|---|---|---|---|
+| 0: Freeze and archive | architect | done (2026-12-13) | 2201058 |
+| 0b: Harness first: lean skills and CLAUDE.md | skill-creator | not started |  |
+| 1: Delete the dead pillars | dev | not started |  |
+| 2: Salvage volatility and regime | dev | not started |  |
+| 3: Positions store | dev | not started |  |
+| 4: Position risk | dev | not started |  |
+| 5: Data hygiene | dev | not started |  |
+| 6: Desktop prune and clean chart | dev | not started |  |
+| 7: Alerts | dev | not started |  |
+| 8: `chart-analyst` skill | skill-creator | not started |  |
+
+### Notes
+
+_(Deviations from the plan, with the commit. Done-whens not satisfiable as stated, and what was done instead. Followups noticed and not acted on. Resume notes while a phase is checkpointed. One line each. Empty is fine.)_
+
+### Close triggers
+
+_(Facts for the architect's close review. No recommendations.)_
+
+- **What shipped:** feature / removal / docs-chore-only
+- **Public surface changed:** MCP tools, routes, SSE events, settings keys, skills (list them, or none)
+- **Size readings:** `src/` line count, MCP tool count, desktop view count, skill count at the tip (plan targets: ≤ ~22k, 27, 4, 3)
+- **Gate at the tip:** the commands run (`uv run pytest`, `ruff`, `pyright`, `pnpm` checks), exit codes, test counts
+- **Outstanding `human` phases:** which, or none
 
 ## Followups (after this lands)
 

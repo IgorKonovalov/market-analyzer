@@ -6,7 +6,7 @@ One file per plan (`NNNN-<slug>.md`), authored by `architect`, implemented by th
 
 | # | Plan | Status | One line |
 |---|------|--------|----------|
-| 0118 | [Lean refocus, part 1: prune to crypto chart analysis + position risk](0118-lean-refocus-prune.md) | in-progress (phase 0 done) | Prune in place per [ADR-0109](../adrs/0109-lean-refocus-crypto-chart-analysis.md): 59 → 27 tools, 14 → 4 views, 9 → 3 skills; add `positions`, `position_risk`, four alert kinds. Phases 0b–8 pending; 0b (lean skills) runs before the code cut. |
+| 0118 | [Lean refocus, part 1: prune to crypto chart analysis + position risk](0118-lean-refocus-prune.md) | in-progress | Prune in place per [ADR-0109](../adrs/0109-lean-refocus-crypto-chart-analysis.md): 59 → 27 tools, 14 → 4 views, 9 → 3 skills; add `positions`, `position_risk`, four alert kinds. Phases 0b–8 pending; 0b (lean skills) runs before the code cut. |
 | 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | draft | Detectors, checklist `trade_plan` (ADR-0110, phase 0), concept-card knowledge base in the private skills repo. Depends on 0118. |
 
 Order: 0118 phases 0b → 8, then 0119 phases 0 → 6. Nothing else is in flight.
@@ -14,6 +14,7 @@ Order: 0118 phases 0b → 8, then 0119 phases 0 → 6. Nothing else is in flight
 ## Conventions
 
 - **Numbering:** sequential, four digits, independent for plans and ADRs. **Next free plan: 0120. Next free ADR: 0111** (0110 is reserved by Plan 0119). Glob before drafting.
+- **Per-phase state** lives in each plan's `## Implementation log` (one row per phase: owner, state, commit; written by the phase's owner skill inside the phase's commit, with deviations in the row). This index carries plan-level status only.
 - **Status vocabulary:** `draft` → `in-progress` → `done`; or `won't do (ADR-NNNN)` / `abandoned` for plans closed without shipping.
 - **Owner-skill vocabulary (one tag per phase):** `architect` (docs under `docs/architecture/`), `dev` (Python sidecar and `desktop/`), `skill-creator` (the private skills repo: skills, hooks, CLAUDE.md), `human` (what no agent can do: live smokes, credentials, review against source material). ADR-0109 shrank this from the seven values of ADR-0108; `ui-builder` is `dev`.
 - **Close:** architect reviews the whole plan once, flips `Status:` to `done` with a one-line summary, `git mv`s the file to `done/`, updates the row here. No spec reconciliation, no API-reference regeneration, no version bump per plan.

@@ -132,6 +132,34 @@ All trailing (no lookahead), pure functions over `Sequence[Bar]`, deterministic.
 - No SMC / ICT constructs (order blocks, fair-value gaps) as detectors or scored evidence (research §2).
 - No UI work beyond what `trade_plan` publishes through the existing `chart.annotations` channel.
 
+## Implementation log
+
+> Written by the phase's owner skill as its commit lands: one row per phase, then the close block. **The phases above are the contract; this section records what happened.** Observations, never conclusions: no pass list, no self-assessment. Deviations and unmet done-whens are always disclosed, with the commit and without justification. The `commit` cell says `committed with this row` when written; the next phase backfills the SHA. Resume notes for a session cleared mid-phase go under `### Notes` and are deleted when the phase lands.
+
+| phase | owner | state | commit |
+|---|---|---|---|
+| 0: ADR-0110 | architect | not started |  |
+| 1: Detectors | dev | not started |  |
+| 2: Candlestick catalog | dev | not started |  |
+| 3: `trade_plan` and `position_risk.plan_checks` | dev | not started |  |
+| 4: Knowledge base: extraction and concept cards | skill-creator | not started |  |
+| 5: Knowledge base: human review | human | not started |  |
+| 6: Skill wiring | skill-creator | not started |  |
+
+### Notes
+
+_(Deviations from the plan, with the commit. Done-whens not satisfiable as stated, and what was done instead. Followups noticed and not acted on. Resume notes while a phase is checkpointed. One line each. Empty is fine.)_
+
+### Close triggers
+
+_(Facts for the architect's close review. No recommendations.)_
+
+- **What shipped:** feature / removal / docs-chore-only
+- **Public surface changed:** MCP tools, routes, SSE events, settings keys, skills (list them, or none)
+- **Knowledge base:** card count and the private-repo commit that holds them
+- **Gate at the tip:** the commands run (`uv run pytest`, `ruff`, `pyright`, `pnpm` checks), exit codes, test counts
+- **Outstanding `human` phases:** which, or none
+
 ## Followups (after this lands)
 
 - Verdict journal: persist each `trade_plan` verdict and score it against the next N closed bars (process score vs outcome).
