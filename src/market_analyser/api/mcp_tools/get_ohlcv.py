@@ -55,7 +55,7 @@ _FetchFailureReason = Literal[
 # local cache" wording that made the agent treat get_ohlcv as cache-only.
 GET_OHLCV_DESCRIPTION = (
     "Read OHLCV bars for one symbol over a [start, end] window. Reads the local "
-    "cache and fetches any missing bars from the upstream (Yahoo) on a cache "
+    "cache and fetches any missing bars from the upstream (Binance, else Coinbase) on a cache "
     "miss before returning, so this tool populates the cache itself — no separate "
     "step is needed. Returns {bars, partial_reason, message}: partial_reason is "
     "null on full success, or a typed reason (rate_limited | upstream_unavailable "

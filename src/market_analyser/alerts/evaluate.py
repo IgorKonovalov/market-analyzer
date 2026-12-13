@@ -1,16 +1,14 @@
 """Pure watch evaluation core (Plan 0060 phase 2, ADR-0055).
 
 `evaluate_watch(watch, bars, *, now) -> bool` answers: *is this watch's
-condition true on the latest closed bar?* Three kinds, each wrapping an
-existing read-only primitive:
+condition true on the latest closed bar?* Each kind wraps an existing
+read-only primitive:
 
 - ``indicator_threshold`` — the indicator's latest value on the closed bars
   compared against the level (`analysis/indicators.py` / `analysis/volume.py`,
   the ADR-0023 surface);
 - ``pattern`` — the named candlestick pattern completes on the latest closed
-  bar (`analysis/patterns.py`);
-- ``strategy_signal`` — the strategy reports `fresh_signal`
-  (`backtest/live_signal.py`).
+  bar (`analysis/patterns.py`).
 
 No wall-clock, no I/O: the scheduler injects `bars` and `now`. `now` exists
 *only* to exclude a still-forming latest bar — the same no-lookahead rule the
@@ -43,14 +41,11 @@ from pydantic import BaseModel, ConfigDict
 from market_analyser.alerts.types import (
     IndicatorThresholdParams,
     PatternParams,
-    StrategySignalParams,
     Watch,
 )
 from market_analyser.analysis import indicators as ind
 from market_analyser.analysis.patterns import detect_patterns
 from market_analyser.analysis.volume import volume_summary
-from market_analyser.backtest.live_signal import evaluate_signals
-from market_analyser.contracts.strategy import BaseParams, discover
 from market_analyser.data.timeframes import timeframe_spec
 from market_analyser.data.types import Bar
 
@@ -93,11 +88,7 @@ def evaluate_watch_detail(watch: Watch, bars: Sequence[Bar], *, now: datetime) -
     condition string), not an error: the scheduler controls how much history
     it supplies.
 
-    Raises `ValueError` for a naive `now`, and for a ``strategy_signal``
-    watch naming an unknown strategy or carrying params its `Params` model
-    rejects — a watch that can *never* evaluate should fail loudly (the
-    scheduler contains the exception and surfaces it in the heartbeat) rather
-    than sit silently false forever.
+    Raises `ValueError` for a naive `now`.
     """
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware (UTC)")
@@ -114,9 +105,7 @@ def evaluate_watch_detail(watch: Watch, bars: Sequence[Bar], *, now: datetime) -
     params = watch.params
     if isinstance(params, IndicatorThresholdParams):
         return _evaluate_indicator_threshold(params, closed_bars)
-    if isinstance(params, PatternParams):
-        return _evaluate_pattern(params, closed_bars)
-    return _evaluate_strategy_signal(params, closed_bars, now=now)
+    return _evaluate_pattern(params, closed_bars)
 
 
 def should_fire(last_state: bool | None, current: bool) -> bool:
@@ -169,39 +158,6 @@ def _evaluate_pattern(params: PatternParams, closed_bars: Sequence[Bar]) -> Eval
         result=True,
         condition=f"{params.pattern} printed on the latest closed bar",
         values={"strength": hit.strength},
-    )
-
-
-def _evaluate_strategy_signal(
-    params: StrategySignalParams, closed_bars: Sequence[Bar], *, now: datetime
-) -> EvaluationDetail:
-    strategies = discover()
-    if params.strategy_id not in strategies:
-        raise ValueError(
-            f"unknown strategy_id {params.strategy_id!r}; known: {sorted(strategies)}",
-        )
-    strategy_module = strategies[params.strategy_id]
-    # Boundary-validate the stored params against the strategy's own model —
-    # raises pydantic.ValidationError on violation (contained by the scheduler).
-    params_instance: BaseParams = strategy_module.Params(**params.params)
-
-    # `closed_bars` are already closed relative to `now`, so the core's own
-    # forming-bar exclusion is a no-op here — passing `now` through keeps one
-    # source of truth for the closed-bar rule.
-    evaluation = evaluate_signals(strategy_module, closed_bars, params_instance, now=now)
-    if not evaluation.fresh_signal or evaluation.last_signal is None:
-        return EvaluationDetail(
-            result=False,
-            condition=f"strategy {params.strategy_id} has no fresh signal",
-            values={},
-        )
-    return EvaluationDetail(
-        result=True,
-        condition=(
-            f"strategy {params.strategy_id} emitted {evaluation.last_signal.kind.value} "
-            f"on the latest closed bar"
-        ),
-        values={},
     )
 
 

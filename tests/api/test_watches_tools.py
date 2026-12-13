@@ -4,8 +4,8 @@ Done-when claims pinned here:
 (b) the full-toolset registration grows the four new tools (`create_watch`,
     `list_watches`, `delete_watch`, `list_alerts`) — asserted against a live
     Streamable-HTTP server, exactly how an MCP client sees it;
-plus the tool-body contracts: `create_watch`'s deep boundary (strategy
-resolution at creation, bar-period interval default), `list_alerts`' honest
+plus the tool-body contracts: `create_watch`'s deep boundary (kind and
+params validation at creation, bar-period interval default), `list_alerts`' honest
 ADR-0046 paging, and `/healthz` exposing the scheduler heartbeat.
 """
 
@@ -27,7 +27,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from pydantic import ValidationError
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -131,60 +130,21 @@ class TestCreateWatchBody:
         )
         assert without_note.note is None
 
-    def test_strategy_watch_resolves_strategy_at_creation(self, watches: WatchesRepository) -> None:
-        watch = _create_watch_response(
-            watches_repository=watches,
-            symbol="BTC-USD",
-            timeframe="1d",
-            kind="strategy_signal",
-            params={"strategy_id": "rsi", "params": {}},
-            interval_seconds=None,
-            enabled=True,
-            now=CREATED_AT,
-        )
-        assert watch.kind == "strategy_signal"
-
-    def test_unknown_strategy_is_refused_at_creation(self, watches: WatchesRepository) -> None:
-        with pytest.raises(ValueError, match="unknown strategy_id"):
+    def test_removed_strategy_signal_kind_is_refused(self, watches: WatchesRepository) -> None:
+        """The `strategy_signal` kind left with the strategies package (Plan 0118);
+        it is now an unknown kind at the boundary and nothing persists."""
+        with pytest.raises(UnknownWatchKindError):
             _create_watch_response(
                 watches_repository=watches,
                 symbol="BTC-USD",
                 timeframe="1d",
-                kind="strategy_signal",
-                params={"strategy_id": "gone_strategy", "params": {}},
-                interval_seconds=None,
-                enabled=True,
-                now=CREATED_AT,
-            )
-        assert watches.list() == []
-
-    def test_strategy_unsupported_timeframe_is_refused(self, watches: WatchesRepository) -> None:
-        # The `rsi` strategy supports ("1h", "1d") — "1wk" is registry-valid
-        # but outside the strategy's declared set.
-        with pytest.raises(ValueError, match="not supported by strategy"):
-            _create_watch_response(
-                watches_repository=watches,
-                symbol="BTC-USD",
-                timeframe="1wk",
                 kind="strategy_signal",
                 params={"strategy_id": "rsi", "params": {}},
                 interval_seconds=None,
                 enabled=True,
                 now=CREATED_AT,
             )
-
-    def test_bad_strategy_params_are_refused(self, watches: WatchesRepository) -> None:
-        with pytest.raises(ValidationError):
-            _create_watch_response(
-                watches_repository=watches,
-                symbol="BTC-USD",
-                timeframe="1d",
-                kind="strategy_signal",
-                params={"strategy_id": "rsi", "params": {"not_a_param": 1}},
-                interval_seconds=None,
-                enabled=True,
-                now=CREATED_AT,
-            )
+        assert watches.list() == []
 
     def test_unknown_kind_is_refused(self, watches: WatchesRepository) -> None:
         with pytest.raises(UnknownWatchKindError):

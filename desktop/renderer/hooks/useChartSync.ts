@@ -4,7 +4,7 @@
  * so the component stays a thin adapter. One effect per controller method: mount /
  * dispose lifecycle, setBars, the overlay/oscillator/price-line reconcilers, the
  * primitive feeds (trendlines / ichimoku / divergences / market-structure), the fib/
- * pivot + anchored-VWAP structure reconcilers, the forming bar, the axis, and the
+ * pivot + anchored-VWAP structure reconcilers, the axis, and the
  * in-place restyle — in the order the chart's invariants require (OBV pane before
  * oscillators before divergences; market structure before the component's candlestick
  * markers). Returns the two structure reconciles' drawn levels/points for the tooltip.
@@ -24,7 +24,6 @@ import type { HoverableLevel, StructureMarkerPoint } from '../lib/tooltip'
 import type { EffectiveTheme } from '../lib/theme'
 import type { Bar } from '../types/sidecar/bar'
 import type { Divergence, OverlaySpec, TrendlineSpec } from '../types/events'
-import type { QuoteResponse } from '../types/sidecar/quote-response'
 
 export interface UseChartSyncParams {
   containerRef: RefObject<HTMLDivElement>
@@ -32,7 +31,6 @@ export interface UseChartSyncParams {
   effectiveOverlays: ReadonlyArray<OverlaySpec>
   hidden: ReadonlySet<string>
   divergences: ReadonlyArray<Divergence>
-  quote: QuoteResponse | null | undefined
   timeframe: string | undefined
   effectiveTheme: EffectiveTheme
   /** Live theme without re-running the reconcile effects (a flip recolours in place
@@ -58,7 +56,6 @@ export function useChartSync(
     effectiveOverlays,
     hidden,
     divergences,
-    quote,
     timeframe,
     effectiveTheme,
     effectiveThemeRef,
@@ -169,11 +166,6 @@ export function useChartSync(
   useEffect(() => {
     controller.setDivergences(divergences)
   }, [controller, divergences, candleType])
-
-  // Live forming-bar update.
-  useEffect(() => {
-    controller.setQuote(quote, bars, timeframe)
-  }, [controller, quote, bars, timeframe, candleType])
 
   // Monthly axis ticks (`1mo` only).
   useEffect(() => {

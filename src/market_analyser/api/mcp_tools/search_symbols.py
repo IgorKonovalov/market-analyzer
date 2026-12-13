@@ -1,7 +1,7 @@
 """`search_symbols` MCP tool — Plan 0024 phase 2.
 
-Resolves a loose, free-text name or ticker to fetchable Yahoo-native symbols for
-the agent. Validates the request at the MCP boundary with an `extra="forbid"`
+Resolves a loose, free-text name or ticker to fetchable Binance / Coinbase
+symbols for the agent. Validates the request at the MCP boundary with an `extra="forbid"`
 Pydantic model (so a stray key fails loudly), then dispatches through the
 `MarketDataProvider` Protocol — the tool never imports the adapter directly
 (ADR-0007).
@@ -44,14 +44,14 @@ def register_search_symbols(server: FastMCP, *, provider: MarketDataProvider) ->
     @server.tool(
         description=(
             "Resolve a loose or free-text name/ticker to fetchable symbols "
-            "(e.g. 'bitcoin' or 'BTC' -> BTC-USD, Bitcoin USD, Cryptocurrency). "
+            "(e.g. 'BTC' -> BTCUSDT on Binance, BTC-USD on Coinbase). "
             "Returns {results, queried_at}: results is a list of {symbol, name, "
-            "exchange, quote_type} in upstream relevance order, where every "
+            "exchange, quote_type}, Binance matches first, where every "
             "`symbol` is directly fetchable by get_ohlcv. Use this as the "
             "recovery path when get_ohlcv reports unknown_symbol — call "
             "search_symbols, then retry get_ohlcv with a returned `symbol`. A "
             "zero-match query returns an empty results list (not an error). Data "
-            "comes from Yahoo Finance's search endpoint (live; no as_of)."
+            "comes from the exchanges' cached symbol lists (no as_of)."
         ),
     )
     async def search_symbols(params: SearchSymbolsInput) -> dict[str, Any]:

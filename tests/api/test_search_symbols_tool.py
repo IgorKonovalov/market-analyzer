@@ -23,12 +23,8 @@ from mcp.server.fastmcp.exceptions import ToolError
 from market_analyser.api.mcp_tools.search_symbols import register_search_symbols
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
 
@@ -60,39 +56,9 @@ class _FakeProvider:
     def get_quote(self, symbol: str, as_of: datetime | None = None) -> Quote:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, Any],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self, symbol: str, window: str, source: str = "rss-vader", as_of: datetime | None = None
-    ) -> SentimentSample:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self, market: str, window: str = "current", as_of: datetime | None = None
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self, market: str = "crypto", as_of: datetime | None = None
-    ) -> MacroContext:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
         raise NotImplementedError
 
 

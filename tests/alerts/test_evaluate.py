@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -26,7 +25,6 @@ from market_analyser.alerts.evaluate import (
     should_fire,
 )
 from market_analyser.alerts.types import Watch, validate_watch_params
-from market_analyser.contracts import BaseParams, Signal, SignalKind, StrategyMeta
 from market_analyser.data.timeframes import bar_duration
 from market_analyser.data.types import Bar
 
@@ -37,7 +35,7 @@ _CREATED_AT = datetime(2026, 6, 1, tzinfo=UTC)
 
 def _bars(closes: Sequence[float], *, timeframe: str = "1d", symbol: str = "TEST") -> list[Bar]:
     """Flat-body bars (open=high=low=close) — range 0, so no candlestick
-    pattern can print on them; the threshold/strategy tests read only closes."""
+    pattern can print on them; the threshold tests read only closes."""
     step = bar_duration(timeframe)
     return [
         Bar(
@@ -183,67 +181,6 @@ class TestPattern:
         assert evaluate_watch(watch, bars, now=now) is False
 
 
-class _NoParams(BaseParams):
-    pass
-
-
-def _fake_strategy(signals_for: dict[int, SignalKind]) -> ModuleType:
-    """A contract-shaped strategy emitting `signals_for[bar_index]` signals."""
-
-    def _gen(bars: Sequence[Bar], params: BaseParams) -> list[Signal]:
-        return [Signal(bar_index=i, kind=kind) for i, kind in signals_for.items() if i < len(bars)]
-
-    mod = ModuleType("fake_strategy")
-    setattr(
-        mod,
-        "META",
-        StrategyMeta(
-            id="fake",
-            name="Fake",
-            description="test double",
-            version="1.0.0",
-            timeframes=("1d",),
-        ),
-    )
-    setattr(mod, "Params", _NoParams)
-    setattr(mod, "generate_signals", _gen)
-    return mod
-
-
-class TestStrategySignal:
-    def _patch_discover(self, monkeypatch: pytest.MonkeyPatch, module: ModuleType) -> None:
-        monkeypatch.setattr("market_analyser.alerts.evaluate.discover", lambda: {"fake": module})
-
-    def test_fresh_signal_fires(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        bars = _bars([100.0, 101.0, 102.0])
-        self._patch_discover(monkeypatch, _fake_strategy({2: SignalKind.ENTER_LONG}))
-        watch = _watch("strategy_signal", {"strategy_id": "fake"})
-        detail = evaluate_watch_detail(watch, bars, now=_FAR_FUTURE)
-        assert detail.result is True
-        assert detail.condition == ("strategy fake emitted enter_long on the latest closed bar")
-
-    def test_stale_signal_does_not_fire(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        bars = _bars([100.0, 101.0, 102.0])
-        self._patch_discover(monkeypatch, _fake_strategy({0: SignalKind.ENTER_LONG}))
-        watch = _watch("strategy_signal", {"strategy_id": "fake"})
-        assert evaluate_watch(watch, bars, now=_FAR_FUTURE) is False
-
-    def test_signal_on_forming_bar_does_not_fire(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The strategy sees only closed bars: with the latest bar forming, a
-        would-be signal on it is invisible to the evaluation."""
-        bars = _bars([100.0, 101.0, 102.0])
-        self._patch_discover(monkeypatch, _fake_strategy({2: SignalKind.ENTER_LONG}))
-        now = bars[-1].event_ts.replace(second=1)
-        watch = _watch("strategy_signal", {"strategy_id": "fake"})
-        assert evaluate_watch(watch, bars, now=now) is False
-
-    def test_unknown_strategy_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._patch_discover(monkeypatch, _fake_strategy({}))
-        watch = _watch("strategy_signal", {"strategy_id": "nope"})
-        with pytest.raises(ValueError, match="unknown strategy_id"):
-            evaluate_watch(watch, _bars([100.0, 101.0]), now=_FAR_FUTURE)
-
-
 class TestEdgeReducer:
     @pytest.mark.parametrize(
         ("last_state", "current", "expected"),
@@ -294,17 +231,6 @@ class TestPurity:
         )
         bars = [*_bars([101.0, 102.0]), doji]
         watch = _watch("pattern", {"pattern": "doji"})
-        first = evaluate_watch_detail(watch, bars, now=_FAR_FUTURE)
-        second = evaluate_watch_detail(watch, bars, now=_FAR_FUTURE)
-        assert first == second
-
-    def test_strategy_evaluation_is_pure(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        bars = _bars([100.0, 101.0, 102.0])
-        monkeypatch.setattr(
-            "market_analyser.alerts.evaluate.discover",
-            lambda: {"fake": _fake_strategy({2: SignalKind.ENTER_LONG})},
-        )
-        watch = _watch("strategy_signal", {"strategy_id": "fake"})
         first = evaluate_watch_detail(watch, bars, now=_FAR_FUTURE)
         second = evaluate_watch_detail(watch, bars, now=_FAR_FUTURE)
         assert first == second

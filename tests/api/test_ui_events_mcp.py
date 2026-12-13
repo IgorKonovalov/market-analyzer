@@ -42,12 +42,8 @@ from market_analyser.api.mcp_tools.get_pending_ui_events import (
 )
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
 from market_analyser.events import EventBus
@@ -92,39 +88,9 @@ class _FakeProvider:
     def search_symbols(self, query: str, as_of: datetime | None = None) -> Sequence[SymbolInfo]:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, str | float | None],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self, symbol: str, window: str, source: str = "rss-vader", as_of: datetime | None = None
-    ) -> SentimentSample:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self, market: str, window: str = "current", as_of: datetime | None = None
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self, market: str = "crypto", as_of: datetime | None = None
-    ) -> MacroContext:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
         raise NotImplementedError
 
 
@@ -373,16 +339,13 @@ def test_notifier_fires_once_per_append_with_uri() -> None:
     assert calls == [UI_EVENTS_RESOURCE_URI, UI_EVENTS_RESOURCE_URI]
 
 
-def test_append_with_no_mcp_session_does_not_raise(
-    annotations_repo: AnnotationsRepository,
-) -> None:
+def test_append_with_no_mcp_session_does_not_raise() -> None:
     """The production notifier wired by create_mcp_components must no-op (not
     raise) when no MCP session/loop is active — the usual case for a
     renderer-driven append."""
     buf = UIEventBuffer()
     create_mcp_components(
         provider=_FakeProvider(),
-        annotations_repository=annotations_repo,
         event_bus=EventBus(),
         ui_event_buffer=buf,
     )
@@ -405,10 +368,7 @@ def test_existing_tools_still_present(live_server: str, mcp_secret: str) -> None
     names = asyncio.run(_run())
     assert {
         "get_ohlcv",
-        "write_annotation",
-        "list_annotations",
         "show_chart",
         "update_chart",
-        "highlight_pattern",
         "get_pending_ui_events",
     } <= names

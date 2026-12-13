@@ -52,11 +52,11 @@ def get_ohlcv(
         )
         raise HTTPException(status_code=429, detail=str(exc), headers=headers) from exc
     except HistoryExceededError as exc:
-        # The window reaches past the timeframe's Yahoo horizon — not retryable;
+        # The window reaches past the timeframe's available history — not retryable;
         # narrowing the window or using a coarser timeframe is the fix.
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except (UpstreamUnavailableError, UpstreamDataError, ResilientHttpError) as exc:
-        # Upstream (Yahoo) failed or exhausted retries. The adapter re-classifies a
+        # Upstream failed or exhausted retries. The adapter re-classifies a
         # ResilientHttpError into the typed taxonomy (Plan 0013), so the real path
         # raises UpstreamUnavailableError / the UpstreamDataError base; the bare
         # ResilientHttpError stays as a backstop for any path that doesn't reclassify.

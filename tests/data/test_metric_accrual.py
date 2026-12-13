@@ -46,7 +46,6 @@ from market_analyser.data.metric_series import (
     MetricPoint,
 )
 from market_analyser.data.types import MacroContext
-from market_analyser.forecast.features import EXOGENOUS_SERIES_IDS_V2
 from market_analyser.persistence.engine import (
     apply_migrations,
     make_engine,
@@ -78,6 +77,16 @@ MVRV_HISTORY = [
     MetricPoint(series_id=SERIES_COINMETRICS_BTC_MVRV, ts=172_800, value=1.5),
 ]
 OI_SEED_BUCKETS = [(3_600, 100.0), (7_200, 101.0)]
+
+# The duty list the job must accrue, pinned independently of the module's own
+# `ACCRUED_SERIES_IDS` (formerly the forecast feature set's exogenous series).
+_EXPECTED_SERIES_IDS: tuple[str, ...] = (
+    SERIES_FNG_VALUE,
+    SERIES_COINGECKO_BTC_DOMINANCE,
+    SERIES_BINANCE_FUNDING_RATE_BTCUSDT,
+    SERIES_BINANCE_OPEN_INTEREST_BTCUSDT,
+    SERIES_COINMETRICS_BTC_MVRV,
+)
 
 
 class FakeSeriesSource:
@@ -293,7 +302,7 @@ def test_first_tick_backfills_empty_store_full_history_and_seeds_oi(
     assert heartbeat.tick_count == 1
     assert heartbeat.last_tick_at == NOW
     assert heartbeat.series_errors == {}
-    assert heartbeat.series_last_success_at == dict.fromkeys(EXOGENOUS_SERIES_IDS_V2, NOW)
+    assert heartbeat.series_last_success_at == dict.fromkeys(_EXPECTED_SERIES_IDS, NOW)
 
 
 def test_second_tick_is_incremental_and_never_rewrites_a_written_hour(
@@ -355,7 +364,7 @@ def test_one_raising_source_leaves_the_other_four_accrued(
         "UpstreamUnavailableError" in heartbeat.series_errors[SERIES_BINANCE_FUNDING_RATE_BTCUSDT]
     )
     assert heartbeat.series_last_success_at[SERIES_BINANCE_FUNDING_RATE_BTCUSDT] is None
-    for series_id in EXOGENOUS_SERIES_IDS_V2:
+    for series_id in _EXPECTED_SERIES_IDS:
         if series_id != SERIES_BINANCE_FUNDING_RATE_BTCUSDT:
             assert heartbeat.series_last_success_at[series_id] == NOW
 
@@ -479,7 +488,7 @@ def test_healthz_carries_heartbeat_including_failed_series_error() -> None:
     assert set(errors) == {SERIES_BINANCE_FUNDING_RATE_BTCUSDT}
     assert "UpstreamUnavailableError" in errors[SERIES_BINANCE_FUNDING_RATE_BTCUSDT]
     per_series = heartbeat["series_last_success_at"]
-    assert set(per_series) == set(EXOGENOUS_SERIES_IDS_V2)
+    assert set(per_series) == set(_EXPECTED_SERIES_IDS)
     assert per_series[SERIES_BINANCE_FUNDING_RATE_BTCUSDT] is None
     assert per_series[SERIES_FNG_VALUE] is not None
     engine.dispose()

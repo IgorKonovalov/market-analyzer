@@ -59,11 +59,11 @@ describe('sanitizeApiErrorBody', () => {
 // but through `t()`, which is what makes the Russian flip work in phase 6.
 describe('localizeErrorDetail / localizeApiErrorBody', () => {
   it('maps a known fixed detail through the catalog', () => {
-    expect(localizeErrorDetail('no wallet-positions source configured')).toBe(
-      en['error.detail.noWalletSource'],
+    expect(localizeErrorDetail('alerting persistence not configured')).toBe(
+      en['error.detail.noAlertingPersistence'],
     )
-    expect(localizeApiErrorBody('{"detail": "no wallet-positions source configured"}')).toBe(
-      en['error.detail.noWalletSource'],
+    expect(localizeApiErrorBody('{"detail": "alerting persistence not configured"}')).toBe(
+      en['error.detail.noAlertingPersistence'],
     )
   })
 

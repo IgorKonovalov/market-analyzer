@@ -5,8 +5,7 @@ Done-when claims pinned here:
     different hours produce two — both asserted;
 (b) a failed upstream fetch writes nothing (no fabricated points);
 (c) the write-through never makes the macro read fail (storage error → logged,
-    snapshot still returned) — asserted at the adapter seam and through the real
-    `bitcoin_market_pulse` MCP tool in-process.
+    snapshot still returned) — asserted at the adapter seam.
 
 The accrual key is the snapshot's own `updated_at` (an upstream-payload value,
 not a wall-clock read) truncated to the hour, so the tests steer time by editing
@@ -18,17 +17,13 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
-import anyio
 import pytest
-from mcp.server.fastmcp import FastMCP
 from sqlalchemy.orm import Session, sessionmaker
 
-from market_analyser.api.mcp_tools.bitcoin_market_pulse import register_bitcoin_market_pulse
 from market_analyser.data._http import HttpResponse, ResilientHttpClient
 from market_analyser.data.adapters.coingecko import CoinGeckoAdapter
-from market_analyser.data.default_provider import DefaultMarketDataProvider
 from market_analyser.data.errors import UpstreamUnavailableError
 from market_analyser.data.metric_series import (
     SERIES_COINGECKO_BTC_DOMINANCE,
@@ -197,26 +192,3 @@ def test_storage_failure_is_swallowed_and_logged(
 
     assert macro.btc_dominance_pct == _FIXTURE_DOMINANCE
     assert any("write-through" in record.message for record in caplog.records)
-
-
-def test_bitcoin_market_pulse_tool_call_accrues_one_point_per_hour(
-    monkeypatch: pytest.MonkeyPatch, store: MetricPointsRepository
-) -> None:
-    """The real MCP tool, in-process: two same-hour calls store one point per
-    series, and the tool's reply still carries the live snapshot."""
-    holder = {"global": _global_body()}
-    adapter = _adapter(monkeypatch, store, holder)
-    provider = DefaultMarketDataProvider(coingecko=adapter)
-    server = FastMCP(name="test", stateless_http=True, json_response=True)
-    register_bitcoin_market_pulse(server, provider=provider)
-
-    for _ in range(2):
-        result = anyio.run(server.call_tool, "bitcoin_market_pulse", {"params": {}})
-        _content, structured = cast("tuple[Any, dict[str, Any]]", result)
-        assert structured["macro"]["btc_dominance_pct"] == _FIXTURE_DOMINANCE
-
-    dominance = store.range(SERIES_COINGECKO_BTC_DOMINANCE, *_ALL)
-    total_mcap = store.range(SERIES_COINGECKO_TOTAL_MCAP_USD, *_ALL)
-    assert [p.ts for p in dominance] == [_FIXTURE_BUCKET]
-    assert [p.ts for p in total_mcap] == [_FIXTURE_BUCKET]
-    assert total_mcap[0].value == _FIXTURE_TOTAL_MCAP

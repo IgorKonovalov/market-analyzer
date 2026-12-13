@@ -30,7 +30,6 @@ from tests.smoke.golden_path import (
     exit_code,
     format_report,
     read_connection,
-    strip_run_provenance,
     unwrap_ohlcv_bars,
 )
 
@@ -93,7 +92,7 @@ def test_format_report_renders_each_status() -> None:
         [
             StepResult("step one", Status.PASS, "5 bars"),
             StepResult("step two", Status.FAIL, "assertion boom"),
-            StepResult("step three", Status.UPSTREAM_DOWN, "yahoo 503"),
+            StepResult("step three", Status.UPSTREAM_DOWN, "binance 503"),
         ],
     )
     assert "PASS" in report
@@ -107,13 +106,13 @@ def test_format_report_renders_each_status() -> None:
 def test_classify_error_upstream_vs_assertion() -> None:
     assert classify_error(AssertionError("mismatch")) is Status.FAIL
     rhe = ResilientHttpError(
-        source_name="yahoo",
+        source_name="binance",
         last_response=None,
         last_exception=None,
         attempts=3,
     )
     assert classify_error(rhe) is Status.UPSTREAM_DOWN
-    assert classify_error(UpstreamUnavailable("tradingview down")) is Status.UPSTREAM_DOWN
+    assert classify_error(UpstreamUnavailable("binance down")) is Status.UPSTREAM_DOWN
     http_5xx = urllib.error.HTTPError("http://x", 503, "Service Unavailable", hdrs=None, fp=None)  # type: ignore[arg-type]
     assert classify_error(http_5xx) is Status.UPSTREAM_DOWN
     # A 4xx is our problem (bad request shape), not the upstream being down.
@@ -135,7 +134,7 @@ def test_unwrap_ohlcv_bars_upstream_reason_is_upstream_down(reason: str) -> None
     # An upstream partial_reason arrives as data, not an exception; the helper
     # re-raises it as UpstreamUnavailable so classify_error buckets it UPSTREAM-DOWN.
     with pytest.raises(UpstreamUnavailable) as excinfo:
-        unwrap_ohlcv_bars({"bars": [], "partial_reason": reason, "message": "yahoo 429"})
+        unwrap_ohlcv_bars({"bars": [], "partial_reason": reason, "message": "binance 429"})
     assert reason in str(excinfo.value)
     assert classify_error(excinfo.value) is Status.UPSTREAM_DOWN
 
@@ -152,15 +151,3 @@ def test_unwrap_ohlcv_bars_malformed_shape_is_fail() -> None:
         unwrap_ohlcv_bars({"partial_reason": None})  # missing 'bars'
     with pytest.raises(AssertionError):
         unwrap_ohlcv_bars({"bars": [], "partial_reason": "wat"})  # unknown reason
-
-
-def test_strip_run_provenance_drops_only_provenance_fields() -> None:
-    payload = {
-        "run_id": "abc",
-        "started_at": "t0",
-        "finished_at": "t1",
-        "metrics": {"sharpe": 1.0},
-        "equity_curve": [1, 2, 3],
-    }
-    stripped = strip_run_provenance(payload)
-    assert stripped == {"metrics": {"sharpe": 1.0}, "equity_curve": [1, 2, 3]}

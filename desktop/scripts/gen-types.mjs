@@ -43,42 +43,11 @@ const EMIT = new Set([
   'Bar',
   'Annotation',
   'McpSecretRecord',
-  'Trade',
-  'EquityPoint',
-  'BacktestMetrics',
-  'BacktestResult',
-  'BacktestRunSummary',
   'SymbolInfo',
-  'NewsItem',
-  'SentimentSample',
-  'NewsResponse',
-  'QuoteResponse',
-  'ScanPatternsRequest',
-  'ScanPatternsResponse',
-  'ScanChartPatternsRequest',
-  'ScanChartPatternsResponse',
   'WatchOut',
   'AlertOut',
   'AlertsPage',
-  // Plan 0099 phase 4: the DeFi position-watch read surface the Alerts view's
-  // DeFi panel consumes (GET /defi/position_watches + /defi/position_alerts).
-  'PositionWatchOut',
-  'PositionAlertOut',
-  'PositionAlertsPage',
   'SseTicketResponse',
-  // Plan 0080 phase 5: the advisor track-record aggregate the renderer reads via
-  // GET /track_record. GetTrackRecordResponse nests TrackRecord (+ its
-  // ReliabilityBucket / BucketStat lists) and ScoredCallOut via $ref.
-  'GetTrackRecordResponse',
-  'TrackRecord',
-  'ScoredCallOut',
-  'BucketStat',
-  'ReliabilityBucket',
-  // Plan 0043 phase 1: the portfolio surface the renderer reads via GET /portfolio.
-  // PortfolioSurfaceResponse nests PortfolioSummary (+ its Holding list) via $ref.
-  'PortfolioSurfaceResponse',
-  'PortfolioSummary',
-  'Holding',
 ])
 
 const HEADER = [
@@ -90,34 +59,19 @@ const HEADER = [
 ].join('\n')
 
 // Single-line so Windows shell quoting doesn't split on newlines. Builds a
-// fully-feathered app — in-memory engine for the annotations + backtest
-// routes, placeholder mcp_secret + path for the settings router, a tmpdir
-// for `runs_dir` — so every response_model the renderer consumes ends up in
-// `components.schemas`. Without `backtest_runs_repository` AND `runs_dir`
-// the `/backtests/*` routes are not mounted and `BacktestResult` /
-// `BacktestRunSummary` would be absent from the OpenAPI dump.
+// fully-feathered app: an in-memory engine mounts the persistence-gated routers
+// (/annotations, /watches, /alerts), a placeholder mcp_secret + path mounts the
+// settings router, so every response_model the renderer consumes ends up in
+// `components.schemas`. Construction-only: no key, no network.
 const PYTHON_DUMP_SCRIPT = [
   'import json, tempfile, pathlib',
   'from market_analyser.api.app import create_app',
-  'from market_analyser.persistence.annotations_repository import AnnotationsRepository',
-  'from market_analyser.persistence.repositories.backtest_runs import BacktestRunsRepository',
-  'from market_analyser.persistence.engine import apply_migrations, make_engine, make_session_factory',
+  'from market_analyser.persistence.engine import apply_migrations, make_engine',
   'from market_analyser.persistence.secrets import SecretsStore',
   'engine = make_engine(":memory:")',
   'apply_migrations(engine)',
-  'session_factory = make_session_factory(engine)',
-  'annotations_repo = AnnotationsRepository(session_factory)',
-  'backtest_repo = BacktestRunsRepository(session_factory)',
-  'runs_dir = pathlib.Path(tempfile.mkdtemp(prefix="gen-types-runs-"))',
-  // A tmp secrets store (no keys) wires the network-free account/DeFi adapters so
-  // the account-source-gated /portfolio route mounts and its PortfolioSurfaceResponse
-  // lands in components.schemas (Plan 0043). Construction-only — no key, no network.
   'secrets_store = SecretsStore(pathlib.Path(tempfile.mkdtemp(prefix="gen-types-secrets-")) / "secrets.json")',
-  // `engine=engine` mounts the persistence-gated routers (Plan 0060's
-  // /watches + /alerts among them) so their response_models land in
-  // components.schemas. The explicit repos still win over the engine-built
-  // defaults, and no network adapter is exercised (construction-only).
-  "app = create_app(secret='gen-types-placeholder', mcp_secret='gen-types-placeholder', mcp_secret_path=pathlib.Path(tempfile.gettempdir())/'gen-types-placeholder.json', annotations_repository=annotations_repo, backtest_runs_repository=backtest_repo, runs_dir=runs_dir, engine=engine, secrets_store=secrets_store)",
+  "app = create_app(secret='gen-types-placeholder', mcp_secret='gen-types-placeholder', mcp_secret_path=pathlib.Path(tempfile.gettempdir())/'gen-types-placeholder.json', engine=engine, secrets_store=secrets_store)",
   'print(json.dumps(app.openapi()))',
 ].join('; ')
 

@@ -21,7 +21,7 @@ export const AlertTriggeredPayloadSchema = z
     watch_id: z.number().int(),
     symbol: z.string().min(1),
     timeframe: z.string().min(1),
-    kind: z.enum(['indicator_threshold', 'pattern', 'strategy_signal']),
+    kind: z.enum(['indicator_threshold', 'pattern']),
     fired_at: z.string().min(1),
     condition: z.string(),
     values: z.record(z.number()),

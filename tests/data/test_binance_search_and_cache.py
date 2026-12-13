@@ -2,7 +2,8 @@
 
 Phase-3 done-when claims pinned here:
 (a) searching "BTCUSDT" returns the Binance pair with its source labeled
-    (`exchange="Binance"`), merged after Yahoo's results;
+    (`exchange="Binance"`) through the provider (Binance hits lead the merged
+    list since Plan 0118 removed Yahoo);
 (b) the cache round-trip (fetch → cache → re-read without network,
     spy-asserted) passes for a Binance-routed symbol — at 1h and at the
     natively-cached 4h;
@@ -30,7 +31,6 @@ from market_analyser.data.adapters.binance_klines import (
     BinanceKlinesAdapter,
     BinanceSpotHttpClient,
 )
-from market_analyser.data.adapters.yahoo import YahooAdapter
 from market_analyser.data.default_provider import DefaultMarketDataProvider
 from market_analyser.data.errors import UnknownSymbolError
 from market_analyser.data.sources import SymbolSearchSource
@@ -143,75 +143,34 @@ def _binance_adapter(
     return BinanceKlinesAdapter(http_client=client, symbol_cache_path=cache), fake
 
 
-def _patch_yahoo_search(monkeypatch: pytest.MonkeyPatch, quotes: list[dict[str, Any]]) -> list[str]:
-    """Replace the Yahoo search fetcher; returns the recorded query log."""
-    queries: list[str] = []
-
-    def fake_search(query: str, *, client: Any, quotes_count: int) -> list[dict[str, Any]]:
-        queries.append(query)
-        return quotes
-
-    monkeypatch.setattr("market_analyser.data.adapters.yahoo._fetch_yahoo_search", fake_search)
-    return queries
-
-
-_YAHOO_BTC_QUOTE = {
-    "symbol": "BTC-USD",
-    "longname": "Bitcoin USD",
-    "exchDisp": "CCC",
-    "typeDisp": "Cryptocurrency",
-}
-
-
-# --- (a) search: the Binance pair surfaces, source-labeled, after Yahoo ----------
+# --- (a) search: the Binance pair surfaces, source-labeled -------------------------
 
 
 def test_adapter_satisfies_symbol_search_source_protocol() -> None:
     assert isinstance(BinanceKlinesAdapter(), SymbolSearchSource)
 
 
-def test_search_btcusdt_returns_the_labeled_binance_pair_after_yahoo_results(
+def test_search_btcusdt_returns_the_labeled_binance_pair(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    binance, _ = _binance_adapter(monkeypatch, tmp_path, symbols=["BTCUSDT", "ETHUSDT"])
-    _patch_yahoo_search(monkeypatch, [_YAHOO_BTC_QUOTE])
-    provider = DefaultMarketDataProvider(yahoo=YahooAdapter(), binance=binance)
-
-    results = provider.search_symbols("BTCUSDT")
-
-    assert [r.symbol for r in results] == ["BTC-USD", "BTCUSDT"]  # Yahoo first
-    binance_hit = results[1]
-    assert binance_hit.exchange == "Binance"  # the source label (ADR-0052)
-    assert binance_hit.quote_type == "Cryptocurrency"
-    assert binance_hit.name == "BTCUSDT"
-    yahoo_hit = results[0]
-    assert yahoo_hit.exchange == "CCC"  # Yahoo's own labeling untouched
-
-
-def test_search_merge_skips_a_symbol_string_yahoo_already_returned(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """If Yahoo ever returns the literal same symbol string, the merged list
-    carries it once — membership routing decides the fetch source either way,
-    so a duplicate row would be pure picker noise."""
-    binance, _ = _binance_adapter(monkeypatch, tmp_path, symbols=["BTCUSDT"])
-    _patch_yahoo_search(monkeypatch, [{"symbol": "BTCUSDT", "shortname": "BTC Tether"}])
-    provider = DefaultMarketDataProvider(yahoo=YahooAdapter(), binance=binance)
+    binance, fake = _binance_adapter(monkeypatch, tmp_path, symbols=["BTCUSDT", "ETHUSDT"])
+    provider = DefaultMarketDataProvider(binance=binance)
 
     results = provider.search_symbols("BTCUSDT")
 
     assert [r.symbol for r in results] == ["BTCUSDT"]
+    binance_hit = results[0]
+    assert binance_hit.exchange == "Binance"  # the source label (ADR-0052)
+    assert binance_hit.quote_type == "Cryptocurrency"
+    assert binance_hit.name == "BTCUSDT"
+    assert fake.attempts == 0  # the cache file answered membership
 
 
-def test_search_without_a_wired_binance_adapter_is_unchanged(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _patch_yahoo_search(monkeypatch, [_YAHOO_BTC_QUOTE])
-    provider = DefaultMarketDataProvider(yahoo=YahooAdapter())
+def test_search_without_any_wired_exchange_returns_nothing() -> None:
+    """No exchange adapter wired means no searchable (hence no fetchable) symbol."""
+    provider = DefaultMarketDataProvider()
 
-    results = provider.search_symbols("BTCUSDT")
-
-    assert [r.symbol for r in results] == ["BTC-USD"]
+    assert list(provider.search_symbols("BTCUSDT")) == []
 
 
 def test_adapter_search_ranks_exact_then_prefix_then_substring(
@@ -314,8 +273,7 @@ def test_binance_strictly_historical_empty_returns_empty_through_provider(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: BarRepository
 ) -> None:
     """A pair listed after the requested window has no bars there — a
-    legitimate end-of-history (ADR-0033): `[]`, never an unknown-symbol error,
-    exactly as the Yahoo path behaves."""
+    legitimate end-of-history (ADR-0033): `[]`, never an unknown-symbol error."""
     transport = _FakeKlinesTransport([])
     binance, _ = _binance_adapter(monkeypatch, tmp_path, symbols=["BTCUSDT"], transport=transport)
     provider = DefaultMarketDataProvider(binance=binance, bar_repository=repo)

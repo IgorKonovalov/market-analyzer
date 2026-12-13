@@ -1,14 +1,11 @@
-"""Plan 0006 phase 4 done-when: the three production MCP tools work end-to-end.
+"""Plan 0006 phase 4 done-when: the production MCP tools work end-to-end.
 
 Covers:
 - `get_ohlcv` returns cached bars to an MCP client connected with the MCP bearer.
-- `write_annotation` persists a row visible to subsequent `list_annotations` and
-  to the renderer's GET /annotations (cross-surface consistency).
-- `write_annotation` with `kind="bogus"` surfaces an MCP-level error rather
-  than silently dropping or inserting garbage.
-- `list_annotations` filters by the same window semantics as the HTTP route
-  (boundary-inclusive on both ends, out-of-window excluded).
 - The `ping` tool from phase 1 is no longer registered.
+- Individual always-on tools are registered, and the fully-wired toolset is
+  exactly the expected roster (Plan 0035 phase 7; trimmed to the lean surface by
+  Plan 0118).
 
 These tests use a real uvicorn server on an ephemeral loopback port so the
 Streamable HTTP transport's chunked-body + POST-Accept semantics are exercised
@@ -26,33 +23,37 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+import anyio
 import httpx
 import pytest
 import uvicorn
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import ListToolsRequest, ListToolsResult
 
-from market_analyser.annotations.types import AnnotationKind
 from market_analyser.api.app import create_app
+from market_analyser.api.mcp_app import create_mcp_components
 from market_analyser.api.mcp_secret import load_or_generate_mcp_secret
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
+from market_analyser.events import EventBus
 from market_analyser.persistence.annotations_repository import AnnotationsRepository
 from market_analyser.persistence.engine import (
     apply_migrations,
     make_engine,
     make_session_factory,
 )
+from market_analyser.persistence.repositories.metric_points import MetricPointsRepository
+from market_analyser.persistence.repositories.watches import (
+    AlertsRepository,
+    WatchesRepository,
+)
+from market_analyser.ui_events.buffer import UIEventBuffer
 
 RENDERER_SECRET = "renderer-test-secret"
 
@@ -103,39 +104,9 @@ class _BarsProvider:
     def search_symbols(self, query: str, as_of: datetime | None = None) -> Sequence[SymbolInfo]:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, str | float | None],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self, symbol: str, window: str, source: str = "rss-vader", as_of: datetime | None = None
-    ) -> SentimentSample:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self, market: str, window: str = "current", as_of: datetime | None = None
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self, market: str = "crypto", as_of: datetime | None = None
-    ) -> MacroContext:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
         raise NotImplementedError
 
 
@@ -174,11 +145,6 @@ def app(
         provider=provider,
         annotations_repository=annotations_repo,
     )
-
-
-@pytest.fixture
-def client(app: FastAPI) -> TestClient:
-    return TestClient(app)
 
 
 @pytest.fixture
@@ -276,166 +242,8 @@ def test_get_ohlcv_description_advertises_fetch_on_miss(live_server: str, mcp_se
     assert "miss" in description
 
 
-def test_write_annotation_persists_and_lists_back(live_server: str, mcp_secret: str) -> None:
-    """write_annotation → list_annotations sees the new row, including id+created_at."""
-
-    async def _run() -> tuple[dict[str, object], list[dict[str, object]]]:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            write_result = await session.call_tool(
-                "write_annotation",
-                {
-                    "symbol": "AAPL",
-                    "timeframe": "1d",
-                    "event_ts": "2026-04-15T00:00:00+00:00",
-                    "kind": "bullish_marker",
-                    "label": "hammer at support",
-                    "agent_id": "claude-desktop-test",
-                },
-            )
-            assert not write_result.isError, f"write errored: {write_result.content}"
-            assert write_result.structuredContent is not None
-            written = dict(write_result.structuredContent)
-
-            list_result = await session.call_tool(
-                "list_annotations",
-                {
-                    "symbol": "AAPL",
-                    "timeframe": "1d",
-                    "start": "2026-04-01T00:00:00+00:00",
-                    "end": "2026-05-01T00:00:00+00:00",
-                },
-            )
-            assert not list_result.isError, f"list errored: {list_result.content}"
-            assert list_result.structuredContent is not None
-            listed = list_result.structuredContent.get(
-                "result",
-                list_result.structuredContent,
-            )
-            assert isinstance(listed, list)
-            return written, [dict(x) for x in listed]
-
-    written, listed = asyncio.run(_run())
-
-    assert written.get("id"), "write_annotation must return populated id"
-    assert written.get("created_at"), "write_annotation must return populated created_at"
-    assert written["symbol"] == "AAPL"
-    assert written["kind"] == "bullish_marker"
-    assert written["label"] == "hammer at support"
-    assert written["agent_id"] == "claude-desktop-test"
-
-    assert len(listed) == 1
-    assert listed[0]["id"] == written["id"]
-
-
-def test_write_annotation_visible_via_http_get_annotations(
-    live_server: str, mcp_secret: str, client: TestClient
-) -> None:
-    """Cross-surface consistency: MCP-written annotation reads back via the renderer route."""
-
-    async def _write() -> str:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            result = await session.call_tool(
-                "write_annotation",
-                {
-                    "symbol": "MSFT",
-                    "timeframe": "1d",
-                    "event_ts": "2026-04-15T00:00:00+00:00",
-                    "kind": "bearish_marker",
-                    "label": "engulfing top",
-                },
-            )
-            assert not result.isError
-            assert result.structuredContent is not None
-            return str(result.structuredContent["id"])
-
-    written_id = asyncio.run(_write())
-
-    http_response = client.get(
-        "/annotations",
-        params={
-            "symbol": "MSFT",
-            "timeframe": "1d",
-            "start": "2026-04-01T00:00:00+00:00",
-            "end": "2026-05-01T00:00:00+00:00",
-        },
-        headers={"Authorization": f"Bearer {RENDERER_SECRET}"},
-    )
-    assert http_response.status_code == 200, http_response.text
-    payload = http_response.json()
-    assert isinstance(payload, list)
-    assert any(row["id"] == written_id for row in payload), (
-        f"MCP-written id {written_id} not found in HTTP response: {payload}"
-    )
-
-
-def test_write_annotation_invalid_kind_surfaces_mcp_error(
-    live_server: str, mcp_secret: str
-) -> None:
-    """Bogus kind must error at the MCP boundary, not silently insert garbage."""
-
-    async def _run() -> bool:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            try:
-                result = await session.call_tool(
-                    "write_annotation",
-                    {
-                        "symbol": "AAPL",
-                        "timeframe": "1d",
-                        "event_ts": "2026-04-15T00:00:00+00:00",
-                        "kind": "bogus",
-                    },
-                )
-            except Exception:
-                # MCP request-level error (Pydantic rejected the input before the body ran).
-                return True
-            # Or tool-level error response if FastMCP catches it after the body started.
-            return bool(result.isError)
-
-    errored = asyncio.run(_run())
-    assert errored, "write_annotation(kind='bogus') must surface an MCP error"
-
-
-def test_list_annotations_window_boundary_inclusive_via_mcp(
-    live_server: str,
-    mcp_secret: str,
-    annotations_repo: AnnotationsRepository,
-) -> None:
-    """Same window semantics as the HTTP route: boundaries inclusive, outside excluded."""
-    from market_analyser.annotations.types import Annotation
-
-    for day in (10, 15, 20, 9, 21):
-        annotations_repo.insert(
-            Annotation(
-                symbol="AAPL",
-                timeframe="1d",
-                event_ts=datetime(2026, 4, day, tzinfo=UTC),
-                kind=AnnotationKind.BULLISH_MARKER,
-            ),
-        )
-
-    async def _run() -> list[int]:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            result = await session.call_tool(
-                "list_annotations",
-                {
-                    "symbol": "AAPL",
-                    "timeframe": "1d",
-                    "start": "2026-04-10T00:00:00+00:00",
-                    "end": "2026-04-20T00:00:00+00:00",
-                },
-            )
-            assert not result.isError
-            assert result.structuredContent is not None
-            rows = result.structuredContent.get("result", result.structuredContent)
-            assert isinstance(rows, list)
-            return [datetime.fromisoformat(r["event_ts"]).day for r in rows]
-
-    days = sorted(asyncio.run(_run()))
-    assert days == [10, 15, 20]
-
-
 def test_ping_tool_no_longer_registered(live_server: str, mcp_secret: str) -> None:
-    """Phase 1's walking-skeleton ping is gone; the three production tools are present."""
+    """Phase 1's walking-skeleton ping is gone; the production tools are present."""
 
     async def _run() -> set[str]:
         async with _mcp_session(live_server, mcp_secret) as session:
@@ -444,44 +252,7 @@ def test_ping_tool_no_longer_registered(live_server: str, mcp_secret: str) -> No
 
     tool_names = asyncio.run(_run())
     assert "ping" not in tool_names
-    assert {"get_ohlcv", "write_annotation", "list_annotations"} <= tool_names
-
-
-def test_scan_patterns_tool_is_registered(live_server: str, mcp_secret: str) -> None:
-    """`scan_patterns` (Plan 0049) is wired in `create_mcp_components`; a forgotten
-    registration would drop it from the live toolset and fail here."""
-
-    async def _run() -> set[str]:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            result = await session.list_tools()
-            return {t.name for t in result.tools}
-
-    assert "scan_patterns" in asyncio.run(_run())
-
-
-def test_forecast_tool_is_registered(live_server: str, mcp_secret: str) -> None:
-    """`forecast` (Plan 0036) is always registered in `create_mcp_components`
-    (needs only the provider); a forgotten registration would drop it here."""
-
-    async def _run() -> set[str]:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            result = await session.list_tools()
-            return {t.name for t in result.tools}
-
-    assert "forecast" in asyncio.run(_run())
-
-
-def test_recommend_tool_is_registered(live_server: str, mcp_secret: str) -> None:
-    """`recommend` (Plan 0038) is always registered in `create_mcp_components`
-    (needs only the provider + optional coordinator/models_dir); a forgotten
-    registration would drop the advisor surface from the live toolset here."""
-
-    async def _run() -> set[str]:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            result = await session.list_tools()
-            return {t.name for t in result.tools}
-
-    assert "recommend" in asyncio.run(_run())
+    assert "get_ohlcv" in tool_names
 
 
 def test_detect_levels_tool_is_registered(live_server: str, mcp_secret: str) -> None:
@@ -522,76 +293,53 @@ EXPECTED_FULL_TOOLSET = {
     "analyze_symbol",
     "annotate_chart",
     "backfill_ohlcv",
-    "bitcoin_market_pulse",
     "btc_cycle_snapshot",
-    "compare_strategies",
-    "compute_wallet_pnl",
-    "create_position_watch",
     "create_watch",
     "crypto_fear_greed",
-    "defi_fundamentals",
-    "defi_risk",
-    "delete_position_watch",
     "delete_watch",
     "derivatives_snapshot",
     "detect_chart_patterns",
     "detect_divergences",
     "detect_levels",
-    "evaluate_signals",
-    "event_calendar",
-    "find_convergence_opportunities",
-    "forecast",
-    "get_backtest",
     "get_chart_drawings",
     "get_metric_series",
     "get_ohlcv",
     "get_pending_ui_events",
-    "get_track_record",
-    "highlight_pattern",
     "list_alerts",
-    "list_annotations",
-    "list_position_alerts",
-    "list_position_watches",
     "list_watches",
-    "market_snapshot",
     "multi_timeframe_analysis",
-    "news_for",
-    "portfolio_summary",
     "prediction_market_odds",
     "price_structure",
-    "quote_for",
-    "recommend",
-    "recommend_rebalance",
-    "run_backtest",
-    "scan_patterns",
-    "scan_pool_discrepancies",
-    "scan_wallet",
-    "scan_watchlist",
-    "screener_query",
     "search_prediction_markets",
     "search_symbols",
-    "sector_rotation",
-    "sentiment",
     "show_chart",
-    "technical_read",
     "update_chart",
     "volume_read",
-    "walk_forward_backtest",
-    "write_annotation",
 }
 
 
-def test_full_toolset_registration_is_exhaustive(tmp_path: Path) -> None:
-    # The fully-wired construction (every conditional dependency present) lives in
-    # `apiref.wiring` as one source of truth, shared with the reference generator
-    # (Plan 0070). `build_wired_mcp_server` returns the `FastMCP` instance; its
-    # public async `list_tools()` is the same surface the agent sees.
-    import anyio
+def test_full_toolset_registration_is_exhaustive() -> None:
+    # Build `create_mcp_components` with every conditional dependency present
+    # (the metric store, the watch repositories) and read the toolset through the
+    # low-level server's `tools/list` handler — the same surface the agent sees.
+    engine = make_engine(":memory:")
+    apply_migrations(engine)
+    session_factory = make_session_factory(engine)
+    session_manager, _asgi = create_mcp_components(
+        provider=_BarsProvider([]),
+        event_bus=EventBus(),
+        ui_event_buffer=UIEventBuffer(),
+        metric_points_repository=MetricPointsRepository(session_factory),
+        watches_repository=WatchesRepository(session_factory),
+        alerts_repository=AlertsRepository(session_factory),
+    )
+    handler = session_manager.app.request_handlers[ListToolsRequest]
+    result = anyio.run(handler, ListToolsRequest(method="tools/list"))
+    tools_result = result.root
+    assert isinstance(tools_result, ListToolsResult)
+    names = {tool.name for tool in tools_result.tools}
+    engine.dispose()
 
-    from market_analyser.apiref.wiring import build_wired_mcp_server
-
-    server = build_wired_mcp_server(tmp_path / "runs")
-    names = {tool.name for tool in anyio.run(server.list_tools)}
     assert names == EXPECTED_FULL_TOOLSET, (
         f"missing: {sorted(EXPECTED_FULL_TOOLSET - names)}; "
         f"unexpected: {sorted(names - EXPECTED_FULL_TOOLSET)}"

@@ -62,14 +62,6 @@ describe('pattern', () => {
   })
 })
 
-describe('strategy_signal', () => {
-  it('renders the strategy id', () => {
-    expect(formatWatchCondition('strategy_signal', { strategy_id: 'rsi_stop', params: {} })).toBe(
-      'rsi_stop',
-    )
-  })
-})
-
 it('renders an unknown kind as its slug', () => {
   expect(formatWatchCondition('forecast_probability', { p: 0.7 })).toBe('forecast_probability')
 })

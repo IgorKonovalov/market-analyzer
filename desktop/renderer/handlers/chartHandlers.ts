@@ -4,7 +4,7 @@
  * to unit-test without React.
  *
  * `chart.show` resets the active chart context (symbol/timeframe/range/
- * overlays) and clears the in-memory live-highlights buffer.
+ * overlays).
  *
  * `chart.update` applies a delta IF the update's symbol+timeframe match
  * the current chart; otherwise — per ADR-0017's out-of-order rule — it
@@ -12,25 +12,16 @@
  * omits unset optional fields (`exclude_none=True`), so a missing key
  * means "leave unchanged"; we use `payload.X ?? prev.X` for every
  * optional field rather than a `null`-aware merge.
- *
- * `chart.highlight` only buffers markers for the active chart and
- * deduplicates by `(event_ts, kind)` against the existing buffer. The
- * polled `useAnnotationsPoll` (Plan 0006) keeps running unchanged; the
- * OhlcvView merges the live buffer with the polled list, deduping again
- * on the same key, so the polled DB row arriving ~1 s later replaces the
- * live marker without creating a visual duplicate.
  */
 import { DEFAULT_TIMEFRAME, KNOWN_TIMEFRAMES, type Timeframe } from '../lib/timeframes'
 import type {
   ChartAnnotationsPayloadV1,
   ChartDivergencesPayloadV1,
-  ChartHighlightPayloadV1,
   ChartShowPayloadV1,
   ChartTrendlinesPayloadV1,
   ChartUpdatePayloadV1,
   Divergence,
   DrawingSpec,
-  Marker,
   OverlaySpec,
   TrendlineSpec,
 } from '../types/events'
@@ -45,7 +36,7 @@ export interface ChartState {
   overlays: OverlaySpec[]
   /** Sloped trendlines from the dedicated `chart.trendlines` event (ADR-0059,
    * Plan 0064). No longer carried on `chart.show`/`chart.update`: a same-chart
-   * `chart.show` PRESERVES them (the recompute refreshes them), and only a
+   * `chart.show` PRESERVES them, and only a
    * symbol/timeframe switch clears them (the geometry belongs to the chart it
    * was computed for). */
   trendlines: TrendlineSpec[]
@@ -63,17 +54,11 @@ export interface ChartState {
    * active symbol wins); hide-only + never persisted in the renderer (the agent
    * re-pushes). Merged with the user's local drawings at the chart layer. */
   agentDrawings: DrawingSpec[]
-  /** Live markers from `chart.highlight` envelopes. Deduplicated by
-   * `(event_ts, pattern, kind)` (Plan 0049) so distinct same-bar patterns
-   * survive. Merged with the polled annotation list at render time — duplicates
-   * between the two sources are resolved on the same key. */
-  liveHighlights: Marker[]
 }
 
 export type ChartAction =
   | { kind: 'event/chart.show'; payload: ChartShowPayloadV1 }
   | { kind: 'event/chart.update'; payload: ChartUpdatePayloadV1 }
-  | { kind: 'event/chart.highlight'; payload: ChartHighlightPayloadV1 }
   | { kind: 'event/chart.trendlines'; payload: ChartTrendlinesPayloadV1 }
   | { kind: 'event/chart.divergences'; payload: ChartDivergencesPayloadV1 }
   | { kind: 'event/chart.annotations'; payload: ChartAnnotationsPayloadV1 }
@@ -88,22 +73,6 @@ export type ChartAction =
 // unchanged (previously this coerced everything outside {1d,1h} to 1d).
 function asTimeframe(value: string): Timeframe {
   return KNOWN_TIMEFRAMES.has(value) ? (value as Timeframe) : DEFAULT_TIMEFRAME
-}
-
-/** Dedup key (Plan 0049 / ADR-0045): `event_ts | pattern | kind`. Keying on
- * `pattern` lets two DISTINCT patterns on the same bar+direction (a doji and a
- * hammer) both survive; a true duplicate (same pattern) still collapses. A marker
- * without a `pattern` (the legacy `highlight_pattern` path) falls back to the old
- * `(event_ts, kind)` behaviour via the empty-string segment. */
-function highlightKey(m: Marker): string {
-  return `${m.event_ts}|${m.pattern ?? ''}|${m.kind}`
-}
-
-function dedupHighlights(existing: Marker[], incoming: Marker[]): Marker[] {
-  if (incoming.length === 0) return existing
-  const seen = new Set(existing.map(highlightKey))
-  const additions = incoming.filter((m) => !seen.has(highlightKey(m)))
-  return additions.length === 0 ? existing : [...existing, ...additions]
 }
 
 export function applyChartShow(prev: ChartState, payload: ChartShowPayloadV1): ChartState {
@@ -126,7 +95,6 @@ export function applyChartShow(prev: ChartState, payload: ChartShowPayloadV1): C
     // Agent drawings are per-SYMBOL: preserved whenever the symbol is unchanged
     // (even across a timeframe switch), cleared only on a real symbol change.
     agentDrawings: prev.symbol === payload.symbol ? prev.agentDrawings : [],
-    liveHighlights: [],
   }
 }
 
@@ -150,7 +118,6 @@ export function applyChartUpdate(prev: ChartState, payload: ChartUpdatePayloadV1
       divergences: [],
       // Per-symbol agent drawings survive a timeframe-only change (same symbol).
       agentDrawings: prev.symbol === payload.symbol ? prev.agentDrawings : [],
-      liveHighlights: [],
     }
   }
 
@@ -162,28 +129,13 @@ export function applyChartUpdate(prev: ChartState, payload: ChartUpdatePayloadV1
   }
 }
 
-export function applyChartHighlight(
-  prev: ChartState,
-  payload: ChartHighlightPayloadV1,
-): ChartState {
-  if (prev.symbol !== payload.symbol || prev.timeframe !== payload.timeframe) {
-    // Highlight is for a non-active chart — drop. The agent can issue a
-    // `chart.show` first if it wants the markers visible.
-    return prev
-  }
-  const merged = dedupHighlights(prev.liveHighlights, payload.markers)
-  if (merged === prev.liveHighlights) return prev
-  return { ...prev, liveHighlights: merged }
-}
-
 export function applyChartTrendlines(
   prev: ChartState,
   payload: ChartTrendlinesPayloadV1,
 ): ChartState {
   if (prev.symbol !== payload.symbol || prev.timeframe !== payload.timeframe) {
-    // Trendlines are for a non-active chart — drop (ADR-0059, mirroring
-    // `applyChartHighlight`). The renderer's recompute fires against the active
-    // chart, so the active chart gets its own lines.
+    // Trendlines are for a non-active chart — drop (ADR-0059). The active chart
+    // is the only one the renderer draws pattern lines onto.
     return prev
   }
   return { ...prev, trendlines: payload.trendlines }
@@ -195,7 +147,7 @@ export function applyChartDivergences(
 ): ChartState {
   if (prev.symbol !== payload.symbol || prev.timeframe !== payload.timeframe) {
     // Divergences are for a non-active chart — drop (ADR-0090, mirroring
-    // `applyChartTrendlines`/`applyChartHighlight`). The active chart is the only
+    // `applyChartTrendlines`). The active chart is the only
     // one the renderer draws divergence segments onto.
     return prev
   }
@@ -219,8 +171,6 @@ export function chartReducer(state: ChartState, action: ChartAction): ChartState
       return applyChartShow(state, action.payload)
     case 'event/chart.update':
       return applyChartUpdate(state, action.payload)
-    case 'event/chart.highlight':
-      return applyChartHighlight(state, action.payload)
     case 'event/chart.trendlines':
       return applyChartTrendlines(state, action.payload)
     case 'event/chart.divergences':
@@ -232,7 +182,6 @@ export function chartReducer(state: ChartState, action: ChartAction): ChartState
       return {
         ...state,
         symbol: action.symbol,
-        liveHighlights: [],
         trendlines: [],
         divergences: [],
         // Agent drawings are per-symbol → cleared on a symbol switch.
@@ -243,7 +192,6 @@ export function chartReducer(state: ChartState, action: ChartAction): ChartState
       return {
         ...state,
         timeframe: action.timeframe,
-        liveHighlights: [],
         trendlines: [],
         divergences: [],
         // Agent drawings survive a timeframe switch (per-symbol) — not cleared here.
@@ -274,6 +222,5 @@ export function initialChartState(nowIso: string = new Date().toISOString()): Ch
     trendlines: [],
     divergences: [],
     agentDrawings: [],
-    liveHighlights: [],
   }
 }

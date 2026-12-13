@@ -6,7 +6,6 @@
 import {
   applyChartAnnotations,
   applyChartDivergences,
-  applyChartHighlight,
   applyChartShow,
   applyChartTrendlines,
   applyChartUpdate,
@@ -54,11 +53,10 @@ function baseState() {
 }
 
 describe('applyChartShow', () => {
-  it('replaces symbol/timeframe/range and resets overlays + live highlights', () => {
+  it('replaces symbol/timeframe/range and resets overlays', () => {
     const prev = {
       ...baseState(),
       overlays: [{ kind: 'ema' as const, period: 20 }],
-      liveHighlights: [{ event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker' as const }],
     }
     const next = applyChartShow(prev, {
       symbol: 'MSFT',
@@ -72,7 +70,6 @@ describe('applyChartShow', () => {
     expect(next.range_start).toBe('2026-05-01T00:00:00+00:00')
     expect(next.range_end).toBe('2026-05-20T00:00:00+00:00')
     expect(next.overlays).toEqual([{ kind: 'ema', period: 50 }])
-    expect(next.liveHighlights).toEqual([])
   })
 
   it('treats missing overlays as []', () => {
@@ -223,76 +220,6 @@ describe('applyChartUpdate', () => {
     // window is better than blank, per ADR-0017's available-fields rule).
     expect(next.range_start).toBe(prev.range_start)
     expect(next.range_end).toBe(prev.range_end)
-    // Live highlights from the previous chart cleared — that buffer was
-    // about a different symbol+timeframe.
-    expect(next.liveHighlights).toEqual([])
-  })
-})
-
-describe('applyChartHighlight', () => {
-  it('buffers markers for the active chart', () => {
-    const prev = baseState()
-    const next = applyChartHighlight(prev, {
-      symbol: prev.symbol,
-      timeframe: prev.timeframe,
-      markers: [{ event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker', label: 'hammer' }],
-    })
-    expect(next.liveHighlights).toHaveLength(1)
-    expect(next.liveHighlights[0].label).toBe('hammer')
-  })
-
-  it('drops highlights for a non-active chart', () => {
-    const prev = baseState()
-    const next = applyChartHighlight(prev, {
-      symbol: 'MSFT',
-      timeframe: '1h',
-      markers: [{ event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker' }],
-    })
-    expect(next).toBe(prev)
-  })
-
-  it('dedups by (event_ts, kind)', () => {
-    const prev = {
-      ...baseState(),
-      liveHighlights: [
-        { event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker' as const, label: 'first' },
-      ],
-    }
-    const next = applyChartHighlight(prev, {
-      symbol: prev.symbol,
-      timeframe: prev.timeframe,
-      markers: [
-        // same key — should NOT add a second entry
-        { event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker', label: 'second' },
-        // different ts — should add
-        { event_ts: '2026-05-16T00:00:00Z', kind: 'bullish_marker', label: 'fresh' },
-      ],
-    })
-    expect(next.liveHighlights).toHaveLength(2)
-    expect(next.liveHighlights[0].label).toBe('first')
-    expect(next.liveHighlights[1].label).toBe('fresh')
-  })
-
-  it('keeps two same-bar+same-kind markers with DIFFERENT patterns; dedups identical (Plan 0049)', () => {
-    const prev = {
-      ...baseState(),
-      liveHighlights: [
-        { event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker' as const, pattern: 'hammer' },
-      ],
-    }
-    const next = applyChartHighlight(prev, {
-      symbol: prev.symbol,
-      timeframe: prev.timeframe,
-      markers: [
-        // same event_ts AND kind as the buffered hammer, but a DIFFERENT pattern
-        // → must survive (the old (event_ts, kind) collision is gone)
-        { event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker', pattern: 'bullish_engulfing' },
-        // an exact duplicate of the buffered hammer (event_ts+pattern+kind) → NOT added
-        { event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker', pattern: 'hammer' },
-      ],
-    })
-    expect(next.liveHighlights).toHaveLength(2)
-    expect(next.liveHighlights.map((m) => m.pattern)).toEqual(['hammer', 'bullish_engulfing'])
   })
 })
 
@@ -439,16 +366,14 @@ describe('applyChartDivergences (Plan 0091/ADR-0090)', () => {
 })
 
 describe('chartReducer ui actions', () => {
-  it('ui/set-symbol clears the live-highlights buffer, the trendlines, and the divergences', () => {
+  it('ui/set-symbol clears the trendlines and the divergences', () => {
     const prev = {
       ...baseState(),
-      liveHighlights: [{ event_ts: '2026-05-15T00:00:00Z', kind: 'bullish_marker' as const }],
       trendlines: [NECKLINE],
       divergences: [DIVERGENCE],
     }
     const next = chartReducer(prev, { kind: 'ui/set-symbol', symbol: 'MSFT' })
     expect(next.symbol).toBe('MSFT')
-    expect(next.liveHighlights).toEqual([])
     // Trendline + divergence geometry belongs to the chart it was computed for.
     expect(next.trendlines).toEqual([])
     expect(next.divergences).toEqual([])

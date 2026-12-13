@@ -8,8 +8,9 @@ so the suite never touches the network. The single live call is isolated in
 
 These tests pin Plan 0022 phase 1's done-when: field-by-field parse, the
 `regime` "condition not advice" vocabulary invariant, the determinism of the
-classification across each label, `as_of` rejection, and the typed-error
-translation inherited from `ResilientHttpClient`.
+classification across each label, and the typed-error translation inherited
+from `ResilientHttpClient`. (The provider-level `get_macro_context` and its
+`as_of` rejection were removed in Plan 0118.)
 """
 
 from __future__ import annotations
@@ -28,7 +29,6 @@ from market_analyser.data.adapters.coingecko import (
     CoinGeckoError,
     classify_crypto_regime,
 )
-from market_analyser.data.default_provider import DefaultMarketDataProvider
 from market_analyser.data.errors import RateLimitedError, UpstreamUnavailableError
 from market_analyser.data.types import CryptoRegime, MacroContext
 
@@ -161,27 +161,6 @@ def test_risk_off_takes_priority_over_dominance_trend() -> None:
         classify_crypto_regime(btc_change_24h=2.0, total_market_cap_change_24h=-7.0)
         == "risk_off_structure"
     )
-
-
-# --- Done-when 4: as_of rejection ------------------------------------------
-
-
-def test_provider_rejects_as_of(monkeypatch: pytest.MonkeyPatch) -> None:
-    adapter, _ = _adapter(monkeypatch)
-    provider = DefaultMarketDataProvider(coingecko=adapter)
-
-    with pytest.raises(ValueError, match="as_of"):
-        provider.get_macro_context(as_of=datetime(2026, 1, 1, tzinfo=UTC))
-
-
-def test_provider_get_macro_context_matches_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
-    adapter, _ = _adapter(monkeypatch)
-    provider = DefaultMarketDataProvider(coingecko=adapter)
-
-    via_provider = provider.get_macro_context(market="crypto")
-    via_adapter = adapter.fetch_macro_context()
-
-    assert via_provider.model_dump() == via_adapter.model_dump()
 
 
 # --- Done-when 5: resilience inheritance -----------------------------------

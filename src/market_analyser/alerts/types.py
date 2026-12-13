@@ -1,21 +1,17 @@
 """Watch boundary types (Plan 0060 phase 1, ADR-0055).
 
 A watch names a symbol, a canonical timeframe, an evaluation `kind`, and a
-kind-discriminated `params` payload. The three v1 kinds each wrap an existing
-read-only primitive:
+kind-discriminated `params` payload. Each kind wraps an existing read-only
+primitive:
 
 - ``indicator_threshold`` — an indicator id from the ADR-0023 snapshot surface
   compared against a level (evaluated on the latest *closed* bar, phase 2);
-- ``pattern`` — a candlestick pattern name printing on the latest closed bar;
-- ``strategy_signal`` — a strategy emitting a fresh signal per
-  `backtest/live_signal.py`.
+- ``pattern`` — a candlestick pattern name printing on the latest closed bar.
 
 `validate_watch_params` is the one boundary: unknown kinds raise
 `UnknownWatchKindError`, malformed params raise pydantic `ValidationError`.
 Everything downstream (repository, evaluators, scheduler) trusts a validated
-`Watch`. Strategy existence and per-strategy `params` validity are a runtime
-registry question, checked where the registry lives (the `create_watch` tool
-and the evaluator), not here — this module stays import-light and pure.
+`Watch`.
 
 Alert payloads are deliberately **not** defined here: `alert.triggered v1` is
 an SSE payload and lives with the rest of the wire vocabulary in `events/`
@@ -32,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from market_analyser.data.timeframes import registry_timeframes
 
-WatchKind = Literal["indicator_threshold", "pattern", "strategy_signal"]
+WatchKind = Literal["indicator_threshold", "pattern"]
 
 # One cap for the free-text watch note, shared by every boundary that accepts
 # it (MCP `create_watch`, the REST partial update, the repository writes).
@@ -113,27 +109,11 @@ class PatternParams(BaseModel):
     pattern: PatternName
 
 
-class StrategySignalParams(BaseModel):
-    """``strategy_signal`` params: fire when the strategy reports `fresh_signal`.
-
-    `params` is the strategy's own Params payload, passed through to
-    `generate_signals`; its per-strategy shape is validated where the strategy
-    registry lives (the `create_watch` tool and the evaluator resolve the
-    module and instantiate `strategy.Params(**params)`).
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    strategy_id: str = Field(min_length=1)
-    params: dict[str, Any] = Field(default_factory=dict)
-
-
-WatchParams = IndicatorThresholdParams | PatternParams | StrategySignalParams
+WatchParams = IndicatorThresholdParams | PatternParams
 
 _PARAMS_MODEL_BY_KIND: dict[str, type[WatchParams]] = {
     "indicator_threshold": IndicatorThresholdParams,
     "pattern": PatternParams,
-    "strategy_signal": StrategySignalParams,
 }
 
 
@@ -223,7 +203,6 @@ __all__ = [
     "IndicatorThresholdParams",
     "PatternName",
     "PatternParams",
-    "StrategySignalParams",
     "ThresholdOperator",
     "UnknownWatchKindError",
     "Watch",

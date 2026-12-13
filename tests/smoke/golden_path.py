@@ -2,16 +2,15 @@
 
 A runnable module — *not* pytest-collected (no `test_` prefix) — that attaches
 to a live `pnpm dev:all` sidecar and drives one end-to-end golden path through
-every shipped layer against **live** upstreams (Yahoo, TradingView):
+every shipped layer against **live** upstreams (Binance, Alternative.me):
 
-     1. attach + /healthz identity      8. stocktwits_sentiment (live)
-     2. get_ohlcv (live Yahoo)          9. search_symbols (live Yahoo)
-     3. show_chart -> viewer           10. annotation roundtrip + highlight
-     4. run_backtest + determinism     11. SSE liveness (chart.show/run.completed/
-     5. screener_query (live TV)           chart.highlight observed end-to-end)
-     6. news_for + sentiment_for_news  12. strategies list CLI
-        (live RSS)                     13. cleanup (delete the rows it wrote)
-     7. crypto_fear_greed (live Alternative.me)
+     1. attach + /healthz identity      4. crypto_fear_greed (live Alternative.me)
+     2. get_ohlcv 1d + 4h (live Binance) 5. search_symbols (live exchange sets)
+     3. show_chart -> viewer            6. SSE liveness (chart.show observed
+                                           end-to-end)
+
+(Plan 0118 removed the backtest, screener, news, StockTwits, annotation-write
+and CLI steps along with the surfaces they drove.)
 
 It prints one `PASS`/`FAIL`/`UPSTREAM-DOWN` line per step and exits non-zero iff
 any step is `FAIL`. A step that fails only because the upstream is unavailable
@@ -33,8 +32,6 @@ import asyncio
 import contextlib
 import json
 import math
-import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -63,15 +60,11 @@ from market_analyser.data._http import ResilientHttpError
 MCP_SECRET_FILENAME = "mcp-secret.json"
 
 # Golden-path fixtures, named in one place for an easy swap (plan assumption 3).
-# The window is fully in the past so the cached bars are stable: step 2 warms
-# the exact backtest window into the cache, so step 4's paired runs read
-# cache-only and the determinism sub-assert is meaningful (plan risk #4).
-SYMBOL = "AAPL"
+# The window is fully in the past so the cached bars are stable.
+SYMBOL = "BTCUSDT"
 TIMEFRAME = "1d"
 WINDOW_START = datetime(2026, 1, 1, tzinfo=UTC)
 WINDOW_END = datetime(2026, 3, 1, tzinfo=UTC)
-ANNOTATION_TS = datetime(2026, 2, 2, tzinfo=UTC)
-SMOKE_AGENT_ID = "smoke"
 
 REST_TIMEOUT_S = 30.0
 MCP_TIMEOUT_S = 60.0
@@ -82,10 +75,7 @@ SSE_LIVENESS_TIMEOUT_S = 20.0
 # the "Smoke check" section of docs/onboarding/claude-code-setup.md.
 MANUAL_CHECKLIST = """\
 Manual visual checklist - watch the live viewer (the script cannot assert these):
-  [ ] 1. AAPL daily candles render in the viewer after step 3 (show_chart).
-  [ ] 2. A bullish marker lands on the AAPL chart after step 8 (highlight_pattern).
-  [ ] 3. BacktestView shows a non-empty equity curve + metrics after step 4.
-  [ ] 4. The screener reply surfaces an "as of HH:MM" wall-clock (queried_at, step 5)."""
+  [ ] 1. BTCUSDT daily candles render in the viewer after step 3 (show_chart)."""
 
 
 # --------------------------------------------------------------------------- #
@@ -127,7 +117,7 @@ class SidecarNotRunning(Exception):
 
 
 class UpstreamUnavailable(Exception):
-    """A live upstream (Yahoo/TradingView) is down — distinct from an integration break."""
+    """A live upstream (Binance/Alternative.me) is down — distinct from an integration break."""
 
 
 def read_connection(data_dir: Path) -> Connection:
@@ -193,14 +183,8 @@ def format_report(results: Sequence[StepResult]) -> str:
     return "\n".join(lines)
 
 
-def strip_run_provenance(result: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of a BacktestResult dict without the documented run-provenance
-    fields, so two runs of identical inputs compare equal (ADR-0018)."""
-    return {k: v for k, v in result.items() if k not in {"run_id", "started_at", "finished_at"}}
-
-
 # The upstream-failure `partial_reason` values get reported by get_ohlcv as data
-# (Plan 0013), not as a raised exception, so a live Yahoo hiccup during the smoke
+# (Plan 0013), not as a raised exception, so a live upstream hiccup during the smoke
 # run must be mapped back to the UPSTREAM-DOWN bucket explicitly.
 _OHLCV_UPSTREAM_REASONS = frozenset({"rate_limited", "upstream_unavailable", "unknown_symbol"})
 
@@ -298,13 +282,6 @@ async def _call_tool(session: ClientSession, name: str, args: dict[str, Any]) ->
         raise AssertionError(f"{name} errored: {message}")
     assert result.structuredContent is not None, f"{name}: no structured content"
     return dict(result.structuredContent)
-
-
-def _unwrap_list(payload: dict[str, Any]) -> list[Any]:
-    """FastMCP wraps list-returning tools as `{'result': [...]}`; unwrap that."""
-    rows = payload.get("result", payload)
-    assert isinstance(rows, list), f"expected a list, got {type(rows).__name__}"
-    return rows
 
 
 class SseReader:
@@ -406,10 +383,10 @@ async def step_ohlcv(session: ClientSession) -> str:
 
 
 async def step_ohlcv_4h(session: ClientSession) -> str:
-    # Opportunistic liveness for a Plan 0025 timeframe: 4h is derived in-house by
-    # resampling native 1h bars (ADR-0028). The 1h base reaches ~730 days, so the
-    # same stable past window is valid; assert the bars come back stamped 4h and
-    # aligned to the fixed UTC grid (00/04/08/12/16/20).
+    # Opportunistic liveness for a Plan 0025 timeframe: 4h is native on Binance
+    # (ADR-0052) and its history is uncapped, so the same stable past window is
+    # valid; assert the bars come back stamped 4h and aligned to the fixed UTC
+    # grid (00/04/08/12/16/20).
     payload = await _call_tool(
         session,
         "get_ohlcv",
@@ -428,7 +405,7 @@ async def step_ohlcv_4h(session: ClientSession) -> str:
         assert event_ts.hour % 4 == 0 and event_ts.minute == 0, (
             f"4h bar {event_ts.isoformat()} not on the 00/04/08/12/16/20 UTC grid"
         )
-    return f"{len(bars)} resampled 4h bars on the UTC grid"
+    return f"{len(bars)} 4h bars on the UTC grid"
 
 
 async def step_show_chart(session: ClientSession) -> str:
@@ -447,106 +424,11 @@ async def step_show_chart(session: ClientSession) -> str:
     return "chart.show published"
 
 
-async def step_backtest(session: ClientSession, conn: Connection) -> str:
-    args = {
-        "strategy_id": "rsi",
-        "symbol": SYMBOL,
-        "timeframe": TIMEFRAME,
-        "range_start": WINDOW_START.isoformat(),
-        "range_end": WINDOW_END.isoformat(),
-        "params": {},
-    }
-    first = await _call_tool(session, "run_backtest", args)
-    second = await _call_tool(session, "run_backtest", args)
-    for label, reply in (("first", first), ("second", second)):
-        summary = reply["summary"]
-        for metric in ("sharpe", "max_drawdown"):
-            assert math.isfinite(summary[metric]), f"{label} {metric} not finite: {summary[metric]}"
-
-    _, full_first = _rest(conn, "GET", f"/backtests/{first['run_id']}")
-    _, full_second = _rest(conn, "GET", f"/backtests/{second['run_id']}")
-    assert isinstance(full_first.get("equity_curve"), list) and full_first["equity_curve"], (
-        "equity_curve empty"
-    )
-    assert isinstance(full_first.get("trades"), list), "trades missing"
-    assert strip_run_provenance(full_first) == strip_run_provenance(full_second), (
-        "two runs of identical inputs differ after stripping run provenance"
-    )
-    return (
-        f"trades={first['summary']['trade_count']}, "
-        f"equity_pts={len(full_first['equity_curve'])}, deterministic"
-    )
-
-
-async def step_screener(session: ClientSession) -> str:
-    # screener_query is the one tool that takes a single Pydantic-model param,
-    # so its MCP arguments nest the fields under `params` (every other tool
-    # takes flat top-level parameters).
-    payload = await _call_tool(
-        session,
-        "screener_query",
-        {
-            "params": {
-                "filters": {"RSI": {"lt": 35}},
-                "market": "america",
-                "exchange": "NASDAQ",
-                "limit": 5,
-            },
-        },
-    )
-    rows = payload["rows"]
-    assert isinstance(rows, list), f"rows is not a list: {type(rows).__name__}"
-    assert 1 <= len(rows) <= 5, f"expected 1-5 screener rows, got {len(rows)}"
-    for row in rows:
-        assert row.get("symbol"), f"screener row missing symbol: {row}"
-    assert payload.get("queried_at"), "screener reply missing queried_at"
-    return f"{len(rows)} rows, queried_at={payload['queried_at']}"
-
-
-async def step_news(session: ClientSession) -> str:
-    # news_for and sentiment_for_news each take a single Pydantic-model param, so
-    # their MCP arguments nest under `params` (like screener_query). Unfiltered
-    # (symbol=None) so the assertion does not hinge on any one ticker being in the
-    # headlines right now; the five feeds in a 24h window are reliably non-empty.
-    news = await _call_tool(
-        session,
-        "news_for",
-        {"params": {"symbol": None, "window": "24h", "limit": 5, "with_sentiment": True}},
-    )
-    items = news["items"]
-    assert isinstance(items, list), f"items is not a list: {type(items).__name__}"
-    assert items, "news_for returned no headlines across all feeds in 24h"
-    assert len(items) <= 5, f"news_for ignored limit: {len(items)} > 5"
-    for item in items:
-        assert item.get("title") and item.get("url") and item.get("source"), (
-            f"news item incomplete: {item}"
-        )
-        assert isinstance(item.get("compound_sentiment"), float), (
-            f"with_sentiment item missing a float score: {item}"
-        )
-    assert news.get("queried_at"), "news_for reply missing queried_at"
-
-    # sentiment_for_news is defined even with zero matching headlines (score 0.0,
-    # all-zero breakdown), so a quiet ticker does not make this step FAIL.
-    sentiment = await _call_tool(
-        session,
-        "sentiment_for_news",
-        {"params": {"symbol": "BTC", "window": "24h"}},
-    )
-    assert sentiment.get("source") == "rss-vader", sentiment
-    score = sentiment["score"]
-    assert -1.0 <= score <= 1.0, f"sentiment score out of range: {score}"
-    breakdown = sentiment["breakdown"]
-    assert set(breakdown) == {"positive", "negative", "neutral"}, breakdown
-    assert sentiment.get("queried_at"), "sentiment reply missing queried_at"
-    return f"{len(items)} headlines; BTC score={score:.3f} {breakdown}"
-
-
 async def step_fear_greed(session: ClientSession) -> str:
     # crypto_fear_greed takes a single empty Pydantic-model param, so its MCP
-    # arguments nest under `params` (like screener_query / news_for) with no
-    # fields. The index is market-wide and updates ~daily, so the only stable
-    # assertions are the response shape plus the value/label invariants.
+    # arguments nest under `params` with no fields. The index is market-wide and
+    # updates ~daily, so the only stable assertions are the response shape plus
+    # the value/label invariants.
     payload = await _call_tool(session, "crypto_fear_greed", {"params": {}})
     assert set(payload) == {"value", "classification", "published_at", "queried_at", "source"}, (
         f"crypto_fear_greed shape unexpected: {sorted(payload)}"
@@ -566,42 +448,18 @@ async def step_fear_greed(session: ClientSession) -> str:
     return f"value={value} ({payload['classification']})"
 
 
-async def step_stocktwits(session: ClientSession) -> str:
-    # stocktwits_sentiment takes a single Pydantic-model param, so its MCP
-    # arguments nest under `params` (like news_for / crypto_fear_greed). AAPL is a
-    # high-coverage large-cap, but the tool is defined even with zero matching
-    # posts (score 0.0, all-zero breakdown), so a quiet window does not FAIL the
-    # step — only the response shape + invariants are asserted. A rate-limit (403)
-    # that exhausts retries surfaces as ResilientHttpError -> UPSTREAM-DOWN.
-    payload = await _call_tool(
-        session,
-        "stocktwits_sentiment",
-        {"params": {"symbol": "AAPL", "window": "24h"}},
-    )
-    assert payload.get("symbol") == "AAPL", payload
-    assert payload.get("source") == "stocktwits", payload
-    assert payload.get("window") == "24h", payload
-    score = payload["score"]
-    assert -1.0 <= score <= 1.0, f"stocktwits score out of range: {score}"
-    breakdown = payload["breakdown"]
-    assert set(breakdown) == {"positive", "negative", "neutral"}, breakdown
-    assert all(isinstance(v, int) and v >= 0 for v in breakdown.values()), breakdown
-    assert payload.get("queried_at"), "stocktwits reply missing queried_at"
-    return f"AAPL score={score:.3f} {breakdown}"
-
-
 async def step_search(session: ClientSession) -> str:
-    # search_symbols resolves a loose, free-text name to fetchable Yahoo-native
-    # symbols (Plan 0024 / ADR-0026) — the agent's recovery path for get_ohlcv's
-    # unknown_symbol. Query a loose name ("bitcoin", not a ticker) and assert it
-    # resolves to at least one BTC* symbol; every returned `symbol` is in the
-    # OHLCV namespace by construction, so the response shape + a BTC hit are the
-    # stable asserts (the exact result set drifts with Yahoo's relevance order). A
-    # single Pydantic-model param, so the arguments nest under `params`.
-    payload = await _call_tool(session, "search_symbols", {"params": {"query": "bitcoin"}})
+    # search_symbols resolves a query to fetchable exchange symbols (Plan 0024 /
+    # ADR-0026, Binance then Coinbase since Plan 0118) — the agent's recovery path
+    # for get_ohlcv's unknown_symbol. The exchange search matches symbol strings,
+    # so query "BTC" and assert at least one BTC* hit; every returned `symbol` is
+    # in the OHLCV namespace by construction, so the response shape + a BTC hit
+    # are the stable asserts. A single Pydantic-model param, so the arguments
+    # nest under `params`.
+    payload = await _call_tool(session, "search_symbols", {"params": {"query": "BTC"}})
     results = payload["results"]
     assert isinstance(results, list), f"results is not a list: {type(results).__name__}"
-    assert results, "search_symbols('bitcoin') returned zero matches"
+    assert results, "search_symbols('BTC') returned zero matches"
     for row in results:
         assert row.get("symbol"), f"search result missing symbol: {row}"
         assert {"name", "exchange", "quote_type"} <= set(row), (
@@ -614,99 +472,14 @@ async def step_search(session: ClientSession) -> str:
     return f"{len(results)} matches; symbols={[r['symbol'] for r in results][:3]}"
 
 
-async def step_annotations(session: ClientSession) -> str:
-    written = await _call_tool(
-        session,
-        "write_annotation",
-        {
-            "symbol": SYMBOL,
-            "timeframe": TIMEFRAME,
-            "event_ts": ANNOTATION_TS.isoformat(),
-            "kind": "bullish_marker",
-            "label": "smoke",
-            "agent_id": SMOKE_AGENT_ID,
-        },
-    )
-    annotation_id = written.get("id")
-    assert annotation_id, "write_annotation returned no id"
-
-    list_payload = await _call_tool(
-        session,
-        "list_annotations",
-        {
-            "symbol": SYMBOL,
-            "timeframe": TIMEFRAME,
-            "start": WINDOW_START.isoformat(),
-            "end": WINDOW_END.isoformat(),
-        },
-    )
-    listed = _unwrap_list(list_payload)
-    assert any(row["id"] == annotation_id for row in listed), (
-        f"written id {annotation_id} not found in list_annotations"
-    )
-
-    highlight = await _call_tool(
-        session,
-        "highlight_pattern",
-        {
-            "symbol": SYMBOL,
-            "timeframe": TIMEFRAME,
-            "event_ts": ANNOTATION_TS.isoformat(),
-            "kind": "bullish_marker",
-            "label": "smoke",
-            "agent_id": SMOKE_AGENT_ID,
-        },
-    )
-    assert highlight.get("event_published") is True, highlight
-    assert highlight.get("type") == "chart.highlight", highlight
-    return f"wrote+listed id={annotation_id[:8]}..., highlight published"
-
-
 def step_sse_liveness(reader: SseReader) -> str:
-    expected = {"chart.show", "run.completed", "chart.highlight"}
+    expected = {"chart.show"}
     deadline = time.monotonic() + SSE_LIVENESS_TIMEOUT_S
     while time.monotonic() < deadline and not expected <= reader.types:
         time.sleep(0.1)
     missing = expected - reader.types
     assert not missing, f"SSE did not deliver {sorted(missing)} (saw {sorted(reader.types)})"
     return f"observed {sorted(expected)}"
-
-
-def step_cli() -> str:
-    executable = shutil.which("market-analyser")
-    cmd = (
-        [executable, "strategies", "list", "--json"]
-        if executable
-        else [sys.executable, "-m", "market_analyser.cli", "strategies", "list", "--json"]
-    )
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
-    assert proc.returncode == 0, f"CLI exited {proc.returncode}: {proc.stderr.strip()}"
-    rows = json.loads(proc.stdout)
-    assert isinstance(rows, list), "strategies list --json did not emit a JSON array"
-    ids = [row["id"] for row in rows]
-    assert len(ids) >= 6, f"expected >= 6 strategies, got {len(ids)}: {ids}"
-    assert ids == sorted(ids), f"strategy ids not sorted: {ids}"
-    assert len(ids) == len(set(ids)), f"duplicate strategy ids: {ids}"
-    return f"{len(ids)} strategies, sorted + unique"
-
-
-def step_cleanup(conn: Connection) -> str:
-    window = {
-        "symbol": SYMBOL,
-        "timeframe": TIMEFRAME,
-        "start": WINDOW_START.isoformat(),
-        "end": WINDOW_END.isoformat(),
-    }
-    _, listed = _rest(conn, "GET", "/annotations", params=window)
-    smoke_rows = [row for row in listed if row.get("agent_id") == SMOKE_AGENT_ID]
-    for row in smoke_rows:
-        status, _ = _rest(conn, "DELETE", f"/annotations/{row['id']}")
-        assert status == 204, f"DELETE /annotations/{row['id']} returned {status}"
-
-    _, after = _rest(conn, "GET", "/annotations", params=window)
-    residue = [row for row in after if row.get("agent_id") == SMOKE_AGENT_ID]
-    assert not residue, f"cleanup left {len(residue)} smoke annotation(s) behind"
-    return f"deleted {len(smoke_rows)}, no residue"
 
 
 # --------------------------------------------------------------------------- #
@@ -756,34 +529,22 @@ async def _amain() -> int:
 
     try:
         async with mcp_session(conn) as session:
-            await results.run_async("2. ohlcv (live Yahoo)", step_ohlcv(session))
-            await results.run_async("2b. ohlcv 4h resample (live Yahoo)", step_ohlcv_4h(session))
+            await results.run_async("2. ohlcv (live Binance)", step_ohlcv(session))
+            await results.run_async("2b. ohlcv 4h (live Binance)", step_ohlcv_4h(session))
             reader = SseReader(conn)
             reader.start()
             reader.wait_connected(timeout=5.0)
             try:
                 await results.run_async("3. show_chart -> viewer", step_show_chart(session))
                 await results.run_async(
-                    "4. run_backtest + determinism", step_backtest(session, conn)
+                    "4. crypto F&G (live Alternative.me)", step_fear_greed(session)
                 )
-                await results.run_async("5. screener (live TradingView)", step_screener(session))
-                await results.run_async("6. news + sentiment (live RSS)", step_news(session))
-                await results.run_async(
-                    "7. crypto F&G (live Alternative.me)", step_fear_greed(session)
-                )
-                await results.run_async("8. stocktwits sentiment (live)", step_stocktwits(session))
-                await results.run_async("9. search_symbols (live Yahoo)", step_search(session))
-                await results.run_async(
-                    "10. annotation roundtrip + highlight", step_annotations(session)
-                )
-                results.run_sync("11. SSE liveness", lambda: step_sse_liveness(reader))
+                await results.run_async("5. search_symbols (live exchanges)", step_search(session))
+                results.run_sync("6. SSE liveness", lambda: step_sse_liveness(reader))
             finally:
                 reader.stop()
     except Exception as exc:  # a connect/teardown failure is one FAIL, not a crash
         results.items.append(StepResult("MCP session", classify_error(exc), _describe(exc)))
-
-    results.run_sync("12. strategies list CLI", step_cli)
-    results.run_sync("13. cleanup", lambda: step_cleanup(conn))
 
     print(format_report(results.items))
     print("\n" + MANUAL_CHECKLIST)

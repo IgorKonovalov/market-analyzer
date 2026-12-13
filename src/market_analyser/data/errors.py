@@ -49,19 +49,9 @@ class UpstreamUnavailableError(UpstreamDataError):
 
 
 class UnknownSymbolError(UpstreamDataError):
-    """The upstream does not have the requested symbol. Two detection paths
-    converge on this one type:
-
-    - StockTwits returns a definitive 404 ("not tracked"); and
-    - Yahoo accepts the request but returns no rows for a window that reaches the
-      leading edge (its `end` within one bar of "now"), where a live, listed name
-      must have data — distinguished by window **recency** (ADR-0033), not period
-      size. A strictly-historical empty window is a legitimate end-of-history
-      (the symbol predates the range, or Yahoo's coverage does) and returns `[]`,
-      NOT this error; the recency reference is the provider's `_now`/`as_of` seam.
-
-    The caller treats both identically ("symbol unusable"); `message` conveys
-    which upstream and why. Supersedes Plan 0012's `SymbolNotCoveredError`."""
+    """The requested symbol is unusable: listed on neither Binance nor Coinbase (the
+    provider's routing miss), or an exchange returned no rows for a window reaching the
+    leading edge, where a listed name must have data (ADR-0033). `message` says which."""
 
     def __init__(self, message: str, *, symbol: str) -> None:
         super().__init__(message)

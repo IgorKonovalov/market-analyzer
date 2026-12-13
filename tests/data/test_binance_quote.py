@@ -13,7 +13,8 @@ The klines/search/routing halves of Plan 0058 made `get_ohlcv` and
     never retried, 429→`RateLimitedError` with `Retry-After`, 5xx→
     `UpstreamUnavailableError`), and shape drift → `BinanceKlinesError`;
 (c) `DefaultMarketDataProvider.get_quote` routes by exchangeInfo membership —
-    `BTCUSDT`→Binance, `AAPL`/`BTC-USD`→Yahoo, unwired-binance→Yahoo.
+    `BTCUSDT`→Binance; `AAPL`/`BTC-USD` and an unwired provider raise
+    `UnknownSymbolError` (no Yahoo fallback since Plan 0118).
 """
 
 from __future__ import annotations
@@ -32,11 +33,11 @@ from market_analyser.data.adapters.binance_klines import (
     BinanceKlinesError,
     BinanceSpotHttpClient,
 )
-from market_analyser.data.adapters.yahoo_quote import YahooQuoteAdapter
 from market_analyser.data.default_provider import DefaultMarketDataProvider
 from market_analyser.data.errors import (
     GeoRestrictedError,
     RateLimitedError,
+    UnknownSymbolError,
     UpstreamUnavailableError,
 )
 from market_analyser.data.sources import QuoteSource
@@ -129,18 +130,6 @@ def _write_cache(path: Path, symbols: list[str]) -> None:
         ),
         encoding="utf-8",
     )
-
-
-def _yahoo_quote_spy() -> tuple[YahooQuoteAdapter, list[str]]:
-    """A real `YahooQuoteAdapter` (so the provider's type is satisfied) whose
-    fetcher records each queried symbol and returns a minimal meta block."""
-    calls: list[str] = []
-
-    def fetcher(symbol: str) -> dict[str, Any]:
-        calls.append(symbol)
-        return {"regularMarketPrice": 195.0, "currency": "USD", "regularMarketTime": 1_749_772_800}
-
-    return YahooQuoteAdapter(fetcher=fetcher), calls
 
 
 # --- (a) adapter satisfies QuoteSource and maps the 24hr payload -----------------
@@ -243,39 +232,35 @@ def test_btcusdt_quote_routes_to_binance(monkeypatch: pytest.MonkeyPatch, tmp_pa
     cache = tmp_path / "binance_exchange_info.json"
     _write_cache(cache, ["BTCUSDT", "ETHUSDT"])
     binance = _quote_adapter(monkeypatch, _FakeTicker(_ticker()), cache_path=cache)
-    yahoo_quote, yahoo_calls = _yahoo_quote_spy()
-    provider = DefaultMarketDataProvider(yahoo_quote=yahoo_quote, binance=binance)
+    provider = DefaultMarketDataProvider(binance=binance)
 
     q = provider.get_quote("BTCUSDT")
 
     assert q.source == "binance"
     assert q.price == 63600.01
-    assert yahoo_calls == []  # Yahoo never consulted for a Binance member
 
 
 @pytest.mark.parametrize("symbol", ["AAPL", "BTC-USD"])
-def test_non_member_quote_routes_to_yahoo(
+def test_non_member_quote_is_unknown_symbol(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, symbol: str
 ) -> None:
     cache = tmp_path / "binance_exchange_info.json"
     _write_cache(cache, ["BTCUSDT"])
     # A failing Binance transport that must never be hit for a non-member.
-    binance = _quote_adapter(monkeypatch, _static_response(500, b""), cache_path=cache)
-    yahoo_quote, yahoo_calls = _yahoo_quote_spy()
-    provider = DefaultMarketDataProvider(yahoo_quote=yahoo_quote, binance=binance)
+    transport = _static_response(500, b"")
+    binance = _quote_adapter(monkeypatch, transport, cache_path=cache)
+    provider = DefaultMarketDataProvider(binance=binance)
 
-    q = provider.get_quote(symbol)
+    with pytest.raises(UnknownSymbolError) as excinfo:
+        provider.get_quote(symbol)
 
-    assert q.source == "yahoo"
-    assert yahoo_calls == [symbol]
+    assert excinfo.value.symbol == symbol
+    assert transport.attempts == 0
 
 
-def test_unwired_binance_quotes_via_yahoo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A provider without a Binance adapter (every offline fixture today) quotes
-    everything through Yahoo — BTCUSDT included — exactly as before the follow-up."""
-    yahoo_quote, yahoo_calls = _yahoo_quote_spy()
-    provider = DefaultMarketDataProvider(yahoo_quote=yahoo_quote)
+def test_unwired_provider_quote_is_unknown_symbol() -> None:
+    """A provider without any exchange adapter knows no symbol — BTCUSDT included."""
+    provider = DefaultMarketDataProvider()
 
-    provider.get_quote("BTCUSDT")
-
-    assert yahoo_calls == ["BTCUSDT"]
+    with pytest.raises(UnknownSymbolError):
+        provider.get_quote("BTCUSDT")

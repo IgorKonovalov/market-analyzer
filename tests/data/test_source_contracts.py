@@ -3,8 +3,7 @@ per-capability source Protocol (ADR-0031).
 
 `@runtime_checkable` `isinstance` only checks method *presence*, so each case
 pairs it with an `inspect.signature` comparison that pins the method *shape* —
-the same "validate beyond getattr" discipline `contracts.strategy.discover()`
-applies to strategy modules. The suite fails if an adapter drops or renames a
+the "validate beyond getattr" discipline. The suite fails if an adapter drops or renames a
 contract method (isinstance) or changes its parameter list (signature).
 
 Adapters are constructed with defaults; that wires a real HTTP client but makes
@@ -17,31 +16,25 @@ import inspect
 
 import pytest
 
+from market_analyser.data.adapters.binance_klines import BinanceKlinesAdapter
+from market_analyser.data.adapters.coinbase import CoinbaseAdapter
 from market_analyser.data.adapters.crypto_fear_greed import CryptoFearGreedAdapter
-from market_analyser.data.adapters.rss_news import RssNewsAdapter
-from market_analyser.data.adapters.stocktwits import StockTwitsAdapter
-from market_analyser.data.adapters.tradingview_screener import TradingViewScreenerAdapter
-from market_analyser.data.adapters.yahoo import YahooAdapter
-from market_analyser.data.adapters.yahoo_quote import YahooQuoteAdapter
 from market_analyser.data.sources import (
     MarketSentimentSource,
-    NewsSource,
     OhlcvSource,
     QuoteSource,
-    ScreenerSource,
-    SentimentSource,
     SymbolSearchSource,
 )
 
 # (label, adapter, capability Protocol, the method the Protocol contracts).
-# YahooAdapter appears twice — it carries two capabilities.
+# Each exchange adapter appears three times — it carries three capabilities.
 _CONTRACTS = [
-    ("yahoo/ohlcv", YahooAdapter(), OhlcvSource, "fetch_ohlcv"),
-    ("yahoo/search", YahooAdapter(), SymbolSearchSource, "search"),
-    ("yahoo_quote", YahooQuoteAdapter(), QuoteSource, "get_quote"),
-    ("screener", TradingViewScreenerAdapter(), ScreenerSource, "query"),
-    ("rss_news", RssNewsAdapter(), NewsSource, "fetch"),
-    ("stocktwits", StockTwitsAdapter(), SentimentSource, "fetch_sentiment"),
+    ("binance/ohlcv", BinanceKlinesAdapter(), OhlcvSource, "fetch_ohlcv"),
+    ("binance/search", BinanceKlinesAdapter(), SymbolSearchSource, "search"),
+    ("binance/quote", BinanceKlinesAdapter(), QuoteSource, "get_quote"),
+    ("coinbase/ohlcv", CoinbaseAdapter(), OhlcvSource, "fetch_ohlcv"),
+    ("coinbase/search", CoinbaseAdapter(), SymbolSearchSource, "search"),
+    ("coinbase/quote", CoinbaseAdapter(), QuoteSource, "get_quote"),
     ("crypto_fng", CryptoFearGreedAdapter(), MarketSentimentSource, "fetch_current"),
 ]
 
@@ -71,4 +64,4 @@ def test_runtime_checkable_detects_a_dropped_method() -> None:
         pass
 
     assert not isinstance(NotAnOhlcvSource(), OhlcvSource)
-    assert isinstance(YahooAdapter(), OhlcvSource)
+    assert isinstance(BinanceKlinesAdapter(), OhlcvSource)

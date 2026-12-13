@@ -43,16 +43,11 @@ from market_analyser.data.metric_series import (
 )
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
 from market_analyser.events import EventBus
-from market_analyser.persistence.annotations_repository import AnnotationsRepository
 from market_analyser.persistence.engine import (
     apply_migrations,
     make_engine,
@@ -111,43 +106,9 @@ class _FakeProvider:
     def search_symbols(self, query: str, as_of: datetime | None = None) -> Sequence[SymbolInfo]:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, Any],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self,
-        symbol: str,
-        window: str,
-        source: str = "rss-vader",
-        as_of: datetime | None = None,
-    ) -> SentimentSample:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self, market: str, window: str = "current", as_of: datetime | None = None
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self, market: str = "crypto", as_of: datetime | None = None
-    ) -> MacroContext:
         raise NotImplementedError
 
 
@@ -436,18 +397,11 @@ def test_refresh_true_warm_series_fetches_incrementally(store: MetricPointsRepos
 # --- (d) full-toolset registration ------------------------------------------------
 
 
-@pytest.fixture
-def annotations_repo(session_factory: sessionmaker[Session]) -> AnnotationsRepository:
-    return AnnotationsRepository(session_factory)
-
-
 def _full_server_tool_names(
-    annotations_repo: AnnotationsRepository,
     metric_points_repository: MetricPointsRepository | None,
 ) -> set[str]:
     session_manager, _asgi = create_mcp_components(
         provider=_FakeProvider([]),
-        annotations_repository=annotations_repo,
         event_bus=EventBus(),
         ui_event_buffer=UIEventBuffer(),
         metric_points_repository=metric_points_repository,
@@ -459,17 +413,13 @@ def _full_server_tool_names(
     return {tool.name for tool in tools_result.tools}
 
 
-def test_full_toolset_grows_both_metric_tools_with_a_store(
-    annotations_repo: AnnotationsRepository, store: MetricPointsRepository
-) -> None:
-    names = _full_server_tool_names(annotations_repo, store)
+def test_full_toolset_grows_both_metric_tools_with_a_store(store: MetricPointsRepository) -> None:
+    names = _full_server_tool_names(store)
     assert "btc_cycle_snapshot" in names
     assert "get_metric_series" in names
 
 
-def test_full_toolset_omits_metric_tools_without_a_store(
-    annotations_repo: AnnotationsRepository,
-) -> None:
-    names = _full_server_tool_names(annotations_repo, None)
+def test_full_toolset_omits_metric_tools_without_a_store() -> None:
+    names = _full_server_tool_names(None)
     assert "btc_cycle_snapshot" not in names
     assert "get_metric_series" not in names

@@ -17,8 +17,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { notifyBackfill } from '../handlers/backfillBus'
 import type { Timeframe } from '../lib/timeframes'
 import { useOhlcvHistory } from '../hooks/useOhlcvHistory'
-import { useQuotePoll } from '../hooks/useQuotePoll'
-import type { QuoteResponse } from '../types/sidecar/quote-response'
+import type { Bar } from '../types/sidecar/bar'
 import { OhlcvView, PriceHeader } from './OhlcvView'
 
 jest.mock('../hooks/useOhlcvHistory', () => ({
@@ -44,15 +43,6 @@ jest.mock('../hooks/useAnnotationsPoll', () => ({
 jest.mock('../hooks/useSymbolSearch', () => ({
   useSymbolSearch: jest.fn(() => ({ results: [], isSearching: false, error: null })),
 }))
-// The PriceHeader mounts useQuotePoll, which would otherwise fire GET /quote on
-// mount. Keep it inert here (no quote) and drive it explicitly in the price-
-// header tests below (Plan 0047 phase 6).
-jest.mock('../hooks/useQuotePoll', () => ({
-  useQuotePoll: jest.fn(() => ({ quote: null, error: null })),
-}))
-
-const mockUseQuotePoll = useQuotePoll as jest.Mock
-
 const SYMBOL = 'AAPL'
 const TF: Timeframe = '1d'
 
@@ -76,16 +66,7 @@ function baseHook(): ReturnType<typeof useOhlcvHistory> {
 
 beforeEach(() => {
   mockUseOhlcvHistory.mockReturnValue(baseHook())
-  mockUseQuotePoll.mockReturnValue({ quote: null, error: null })
 })
-
-const QUOTE: QuoteResponse = {
-  symbol: SYMBOL,
-  price: 61_335.75,
-  change_pct: 2.41,
-  currency: 'USD',
-  as_of: '2026-06-05T14:30:00Z',
-}
 
 function renderView(timeframe: Timeframe = TF): ReturnType<typeof render> {
   return render(
@@ -94,7 +75,6 @@ function renderView(timeframe: Timeframe = TF): ReturnType<typeof render> {
       timeframe={timeframe}
       range_start="2026-04-01T00:00:00Z"
       range_end="2026-05-01T00:00:00Z"
-      liveHighlights={[]}
       overlays={[]}
       onSymbolChange={() => {}}
       onTimeframeChange={() => {}}
@@ -184,7 +164,6 @@ describe('Refresh button (visual feedback)', () => {
         timeframe={TF}
         range_start="2026-04-01T00:00:00Z"
         range_end="2026-05-01T00:00:00Z"
-        liveHighlights={[]}
         overlays={[]}
         onSymbolChange={() => {}}
         onTimeframeChange={() => {}}
@@ -224,7 +203,6 @@ describe('Refresh button (visual feedback)', () => {
             timeframe={TF}
             range_start="2026-04-01T00:00:00Z"
             range_end="2026-05-01T00:00:00Z"
-            liveHighlights={[]}
             overlays={[]}
             onSymbolChange={() => {}}
             onTimeframeChange={() => {}}
@@ -311,96 +289,55 @@ describe('history-clamped notice', () => {
   })
 })
 
-describe('live price header (Plan 0047 phase 6)', () => {
-  it('shows the polled quote price and day-change %', () => {
-    mockUseQuotePoll.mockReturnValue({ quote: QUOTE, error: null })
-    renderView()
-    expect(screen.getByTestId('price-value')).toHaveTextContent('61,335.75 USD')
+function bar(close: number, ts: string): Bar {
+  return {
+    symbol: 'BTC-USD',
+    timeframe: '1d',
+    event_ts: ts,
+    open: close,
+    high: close,
+    low: close,
+    close,
+    volume: 1,
+    source: 'test',
+  }
+}
+
+describe('PriceHeader (last bar close, Plan 0118)', () => {
+  it("shows the last bar's close and its change against the previous close", () => {
+    render(
+      <PriceHeader
+        symbol="BTC-USD"
+        bars={[bar(60_000, '2026-06-04T00:00:00Z'), bar(61_446, '2026-06-05T00:00:00Z')]}
+      />,
+    )
+    expect(screen.getByTestId('price-value')).toHaveTextContent('61,446.00')
     const change = screen.getByTestId('price-change')
     expect(change).toHaveTextContent('+2.41%')
     expect(change).toHaveAttribute('data-direction', 'up')
   })
 
-  it('does not change when the timeframe switches 1h→1d (tracks the quote, not the last bar)', () => {
-    mockUseQuotePoll.mockReturnValue({ quote: { ...QUOTE, price: 123.45 }, error: null })
-    const { rerender } = renderView('1h')
-    const before = screen.getByTestId('price-value').textContent
-
-    rerender(
-      <OhlcvView
-        symbol={SYMBOL}
-        timeframe={'1d'}
-        range_start="2026-04-01T00:00:00Z"
-        range_end="2026-05-01T00:00:00Z"
-        liveHighlights={[]}
-        overlays={[]}
-        onSymbolChange={() => {}}
-        onTimeframeChange={() => {}}
-        onRefresh={() => {}}
+  it('renders a negative change in the bearish direction', () => {
+    render(
+      <PriceHeader
+        symbol="BTC-USD"
+        bars={[bar(100, '2026-06-04T00:00:00Z'), bar(98.2, '2026-06-05T00:00:00Z')]}
       />,
     )
-    // The price is fed by useQuotePoll (keyed on symbol only), so a timeframe
-    // switch leaves it untouched — never re-derived from the OHLCV series.
-    expect(screen.getByTestId('price-value').textContent).toBe(before)
-    expect(screen.getByTestId('price-value')).toHaveTextContent('123.45 USD')
-  })
-
-  it('renders a negative change in the bearish direction', () => {
-    mockUseQuotePoll.mockReturnValue({ quote: { ...QUOTE, change_pct: -1.8 }, error: null })
-    renderView()
     const change = screen.getByTestId('price-change')
     expect(change).toHaveTextContent('-1.80%')
     expect(change).toHaveAttribute('data-direction', 'down')
   })
 
-  it('degrades to an em dash (no crash, no change badge) when no quote has arrived', () => {
-    mockUseQuotePoll.mockReturnValue({ quote: null, error: new Error('quote poll failed') })
+  it('degrades to an em dash with no change badge when no bars are loaded', () => {
     renderView()
     expect(screen.getByTestId('price-value')).toHaveTextContent('—')
     expect(screen.queryByTestId('price-change')).not.toBeInTheDocument()
   })
 
-  it('flags the price as disconnected and dims it when the poll is failing', () => {
-    mockUseQuotePoll.mockReturnValue({ quote: QUOTE, error: new Error('quote poll failed') })
-    renderView()
-    // Last-known price stays visible (not blanked) but is marked stale + flagged.
-    expect(screen.getByTestId('price-value')).toHaveTextContent('61,335.75 USD')
-    expect(screen.getByTestId('price-value')).toHaveAttribute('data-stale', 'true')
-    expect(screen.getByTestId('price-disconnected')).toBeInTheDocument()
-  })
-
-  it('shows no disconnected flag while polling succeeds', () => {
-    mockUseQuotePoll.mockReturnValue({ quote: QUOTE, error: null })
-    renderView()
-    expect(screen.getByTestId('price-value')).not.toHaveAttribute('data-stale')
-    expect(screen.queryByTestId('price-disconnected')).not.toBeInTheDocument()
-  })
-})
-
-describe('PriceHeader (unit)', () => {
-  it('omits the currency suffix when the quote carries none', () => {
-    render(<PriceHeader symbol="BTC-USD" quote={{ ...QUOTE, currency: '' }} />)
-    expect(screen.getByTestId('price-value')).toHaveTextContent('61,335.75')
-    expect(screen.getByTestId('price-value').textContent).not.toContain('USD')
-  })
-
-  it('omits the change badge when change_pct is null', () => {
-    render(<PriceHeader symbol="BTC-USD" quote={{ ...QUOTE, change_pct: null }} />)
+  it('omits the change badge with a single bar', () => {
+    render(<PriceHeader symbol="BTC-USD" bars={[bar(42, '2026-06-05T00:00:00Z')]} />)
+    expect(screen.getByTestId('price-value')).toHaveTextContent('42.00')
     expect(screen.queryByTestId('price-change')).not.toBeInTheDocument()
-  })
-
-  it('renders the disconnected badge and marks the price stale when disconnected', () => {
-    render(<PriceHeader symbol="BTC-USD" quote={QUOTE} disconnected />)
-    expect(screen.getByTestId('price-disconnected')).toBeInTheDocument()
-    expect(screen.getByTestId('price-value')).toHaveAttribute('data-stale', 'true')
-  })
-
-  it('does not mark an em dash stale when disconnected with no quote yet', () => {
-    render(<PriceHeader symbol="BTC-USD" quote={null} disconnected />)
-    // The badge still informs the user why there is no price…
-    expect(screen.getByTestId('price-disconnected')).toBeInTheDocument()
-    // …but there is no last-known value to dim, so the dash isn't marked stale.
-    expect(screen.getByTestId('price-value')).toHaveTextContent('—')
-    expect(screen.getByTestId('price-value')).not.toHaveAttribute('data-stale')
   })
 })

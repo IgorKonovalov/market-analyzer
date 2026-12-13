@@ -7,8 +7,7 @@
  *
  * Two test hooks on `window`:
  *   - `__test_chart_state__` — the reducer's snapshot of what the chart
- *     SHOULD show. Used for the data-shape claims (symbol, range, live
- *     highlights, dedup invariants).
+ *     SHOULD show. Used for the data-shape claims (symbol, range, overlays).
  *   - `__test_chart_render__` — what `lightweight-charts` ACTUALLY drew on
  *     the chart instance. Used for the overlay-rendering claim. The
  *     reducer can record an overlay, but if `OhlcvView` doesn't pass it to
@@ -43,7 +42,6 @@ interface ChartStateSnapshot {
   range_start: string
   range_end: string
   overlays: Array<{ kind: string; period?: number | null }>
-  liveHighlights: Array<{ event_ts: string; kind: string; label?: string | null }>
 }
 
 interface ChartRenderSnapshot {
@@ -320,69 +318,6 @@ test('chart.update arriving before any show for that symbol falls back to show s
     .toBe('GOOG')
   const state = await readChartState(window)
   expect(state.overlays).toEqual([{ kind: 'ema', period: 50 }])
-
-  await app.close()
-})
-
-test('highlight_pattern populates liveHighlights and dedups with the polled row', async () => {
-  const app = await launchApp()
-  const window = await app.firstWindow()
-  await window.waitForLoadState('domcontentloaded')
-
-  await expect
-    .poll(
-      () =>
-        window.evaluate(
-          () =>
-            (globalThis as { __test_chart_state__?: { symbol?: string } }).__test_chart_state__
-              ?.symbol,
-        ),
-      { timeout: 15_000, intervals: [200] },
-    )
-    .toBeDefined()
-
-  // Anchor on AAPL/1d so the highlight matches the active chart.
-  callMcpTool('show_chart', {
-    symbol: 'AAPL',
-    timeframe: '1d',
-    range_start: '2026-04-20T00:00:00+00:00',
-    range_end: '2026-05-20T00:00:00+00:00',
-  })
-  await expect
-    .poll(async () => (await readChartState(window)).symbol, { timeout: 2_000, intervals: [50] })
-    .toBe('AAPL')
-
-  const eventTs = '2026-05-15T00:00:00+00:00'
-  callMcpTool('highlight_pattern', {
-    symbol: 'AAPL',
-    timeframe: '1d',
-    event_ts: eventTs,
-    kind: 'bullish_marker',
-    label: 'e2e-live-marker',
-    agent_id: 'e2e',
-  })
-
-  await expect
-    .poll(async () => (await readChartState(window)).liveHighlights.length, {
-      timeout: 2_000,
-      intervals: [50],
-    })
-    .toBeGreaterThanOrEqual(1)
-
-  const state = await readChartState(window)
-  const live = state.liveHighlights.find((m) => m.event_ts.startsWith('2026-05-15'))
-  expect(live).toBeDefined()
-  expect(live!.kind).toBe('bullish_marker')
-
-  // The polled row from useAnnotationsPoll will eventually carry the same
-  // marker. Dedup is by (event_ts, kind); the live buffer should NOT grow
-  // a second entry for the same key even after the poll cycles a few times.
-  await window.waitForTimeout(2_500) // > 2 poll windows (1 Hz)
-  const after = await readChartState(window)
-  const sameKey = after.liveHighlights.filter(
-    (m) => m.event_ts.startsWith('2026-05-15') && m.kind === 'bullish_marker',
-  )
-  expect(sameKey.length).toBe(1)
 
   await app.close()
 })

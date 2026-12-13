@@ -21,9 +21,6 @@ dependencies = [
     "vadersentiment==3.3.2",
 ]
 
-[project.scripts]
-market-analyser = "market_analyser.cli:main"
-
 [dependency-groups]
 dev = [
     "pytest==9.0.3",

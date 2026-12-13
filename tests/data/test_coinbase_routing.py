@@ -2,15 +2,15 @@
 
 Phase-2 done-when claims pinned here:
 (a) `BTC-USD`/`ETH-USD` route to Coinbase; `BTCUSDT` still routes to Binance;
-    `AAPL`/`SPY` still route to Yahoo; a Coinbase symbol not in the product set
-    falls to Yahoo — asserted via spies on all three sources;
-(b) precedence Binance -> Coinbase -> Yahoo, asserted with a symbol placed in
-    both exchange fixture sets (it routes to Binance);
+    `AAPL`/`SPY` and a -USD pair absent from the product set are unknown
+    symbols (no fallback source since Plan 0118) — asserted via spy transports;
+(b) precedence Binance -> Coinbase, asserted with a symbol placed in both
+    exchange fixture sets (it routes to Binance);
 (c) `4h`/`1w`/`1mo` for a Coinbase symbol derive from the Coinbase `1h`/`1d`
-    base (never Yahoo), trailing and deterministic (byte-stable re-run);
-(d) provenance: with a Yahoo-sourced `BTC-USD` row pre-seeded and Coinbase
-    routed, `get_ohlcv` returns no Yahoo bars — the source-scoped cache read is
-    the guard against the provenance switch leaking mixed bars.
+    base, trailing and deterministic (byte-stable re-run);
+(d) provenance: with a legacy Yahoo-sourced `BTC-USD` row pre-seeded and
+    Coinbase routed, `get_ohlcv` returns no Yahoo bars — the source-scoped cache
+    read is the guard against the provenance switch leaking mixed bars.
 
 All offline: membership comes from pre-written cache files, and the fake
 transports never reach the network.
@@ -29,10 +29,10 @@ import pytest
 from market_analyser.data._http import HttpResponse
 from market_analyser.data.adapters.binance_klines import BinanceKlinesAdapter, BinanceSpotHttpClient
 from market_analyser.data.adapters.coinbase import CoinbaseAdapter, CoinbaseHttpClient
-from market_analyser.data.adapters.yahoo import YahooAdapter
 from market_analyser.data.default_provider import DefaultMarketDataProvider
+from market_analyser.data.errors import UnknownSymbolError
 from market_analyser.data.resample import resample_ohlcv as _real_resample
-from market_analyser.data.types import Bar, SymbolInfo
+from market_analyser.data.types import Bar
 from market_analyser.persistence.engine import apply_migrations, make_engine, make_session_factory
 from market_analyser.persistence.repository import BarRepository
 
@@ -189,33 +189,7 @@ def _write_binance_cache(path: Path, symbols: list[str]) -> None:
     )
 
 
-# --- fakes: Yahoo spy ------------------------------------------------------------
-
-
-def _yahoo_spy(rows: list[dict[str, Any]]) -> tuple[YahooAdapter, list[tuple[str, str]]]:
-    calls: list[tuple[str, str]] = []
-
-    def fetcher(
-        symbol: str, start: datetime, end: datetime, interval: str = "1d"
-    ) -> list[dict[str, Any]]:
-        calls.append((symbol, interval))
-        return rows
-
-    return YahooAdapter(fetcher=fetcher), calls
-
-
-def _daily_yahoo_row(date: str) -> dict[str, Any]:
-    return {
-        "date": date,
-        "open": 100.0,
-        "high": 102.0,
-        "low": 99.0,
-        "close": 101.0,
-        "volume": 1_000.0,
-    }
-
-
-# --- (a) membership routing across three sources ---------------------------------
+# --- (a) membership routing across the exchange sources ---------------------------
 
 
 @pytest.mark.parametrize("symbol", ["BTC-USD", "ETH-USD"])
@@ -233,15 +207,13 @@ def test_coinbase_pairs_route_to_coinbase(
     bn_cache = tmp_path / "binance_exchange_info.json"
     _write_binance_cache(bn_cache, ["BTCUSDT"])
     bn = _binance_adapter(monkeypatch, transport=_FakeBinanceTransport(), cache_path=bn_cache)
-    yahoo, yahoo_calls = _yahoo_spy([])
-    provider = DefaultMarketDataProvider(yahoo=yahoo, binance=bn, coinbase=cb)
+    provider = DefaultMarketDataProvider(binance=bn, coinbase=cb)
 
     bars = provider.get_ohlcv(symbol, "15m", _BASE, _BASE + timedelta(minutes=45))
 
     assert len(bars) == 3
     assert all(b.source == "coinbase" for b in bars)
     assert all(b.symbol == symbol for b in bars)
-    assert yahoo_calls == []  # Yahoo never consulted for a Coinbase member
 
 
 def test_btcusdt_still_routes_to_binance(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -255,38 +227,40 @@ def test_btcusdt_still_routes_to_binance(monkeypatch: pytest.MonkeyPatch, tmp_pa
         transport=_FakeBinanceTransport(klines=[_binance_kline(_BASE, i) for i in range(3)]),
         cache_path=bn_cache,
     )
-    yahoo, yahoo_calls = _yahoo_spy([])
-    provider = DefaultMarketDataProvider(yahoo=yahoo, binance=bn, coinbase=cb)
+    provider = DefaultMarketDataProvider(binance=bn, coinbase=cb)
 
     bars = provider.get_ohlcv("BTCUSDT", "1h", _BASE, _BASE + timedelta(hours=3))
 
     assert len(bars) == 3
     assert all(b.source == "binance" for b in bars)
-    assert yahoo_calls == []
 
 
 @pytest.mark.parametrize("symbol", ["AAPL", "SPY", "DOGE-USD"])
-def test_non_coinbase_symbols_fall_to_yahoo(
+def test_symbols_in_neither_exchange_set_are_unknown(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, symbol: str
 ) -> None:
-    """Equities/indices and a crypto -USD pair Coinbase does NOT list all route
-    to Yahoo (DOGE-USD is absent from the fixture product set)."""
+    """Equities/indices and a crypto -USD pair Coinbase does NOT list (DOGE-USD
+    is absent from the fixture product set) fail with `UnknownSymbolError`
+    before either exchange is asked for bars."""
     cb_cache = tmp_path / "coinbase_products.json"
     _write_coinbase_cache(cb_cache, ["BTC-USD", "ETH-USD"])
-    cb = _coinbase_adapter(monkeypatch, transport=_FakeCoinbaseTransport(), cache_path=cb_cache)
+    cb_transport = _FakeCoinbaseTransport()
+    cb = _coinbase_adapter(monkeypatch, transport=cb_transport, cache_path=cb_cache)
     bn_cache = tmp_path / "binance_exchange_info.json"
     _write_binance_cache(bn_cache, ["BTCUSDT"])
-    bn = _binance_adapter(monkeypatch, transport=_FakeBinanceTransport(), cache_path=bn_cache)
-    yahoo, yahoo_calls = _yahoo_spy([_daily_yahoo_row("2024-01-02")])
-    provider = DefaultMarketDataProvider(yahoo=yahoo, binance=bn, coinbase=cb)
+    bn_transport = _FakeBinanceTransport()
+    bn = _binance_adapter(monkeypatch, transport=bn_transport, cache_path=bn_cache)
+    provider = DefaultMarketDataProvider(binance=bn, coinbase=cb)
 
-    bars = provider.get_ohlcv(symbol, "1d", _BASE, _BASE + timedelta(days=5))
+    with pytest.raises(UnknownSymbolError) as excinfo:
+        provider.get_ohlcv(symbol, "1d", _BASE, _BASE + timedelta(days=5))
 
-    assert [b.source for b in bars] == ["yahoo"]
-    assert yahoo_calls == [(symbol, "1d")]
+    assert excinfo.value.symbol == symbol
+    assert cb_transport.candles_requests == []
+    assert bn_transport.klines_requests == []
 
 
-# --- (b) precedence Binance -> Coinbase -> Yahoo ---------------------------------
+# --- (b) precedence Binance -> Coinbase -------------------------------------------
 
 
 def test_precedence_binance_wins_over_coinbase(
@@ -309,14 +283,12 @@ def test_precedence_binance_wins_over_coinbase(
         transport=_FakeCoinbaseTransport(candles_by_gran={3600: _cb_series(_BASE, 3600, 2)}),
         cache_path=cb_cache,
     )
-    yahoo, yahoo_calls = _yahoo_spy([])
-    provider = DefaultMarketDataProvider(yahoo=yahoo, binance=bn, coinbase=cb)
+    provider = DefaultMarketDataProvider(binance=bn, coinbase=cb)
 
     bars = provider.get_ohlcv(collision, "1h", _BASE, _BASE + timedelta(hours=2))
 
     assert all(b.source == "binance" for b in bars)  # Binance wins
     assert cb.is_known_symbol(collision)  # it IS in the Coinbase set too
-    assert yahoo_calls == []
 
 
 # --- (c) derived timeframes come from the Coinbase base, deterministically -------
@@ -326,7 +298,7 @@ def test_precedence_binance_wins_over_coinbase(
     ("timeframe", "base_gran", "step", "count"),
     [("4h", 3600, 3600, 48), ("1w", 86400, 86400, 40), ("1mo", 86400, 86400, 40)],
 )
-def test_coarse_timeframes_derive_from_coinbase_base_not_yahoo(
+def test_coarse_timeframes_derive_from_coinbase_base(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     timeframe: str,
@@ -342,8 +314,7 @@ def test_coarse_timeframes_derive_from_coinbase_base_not_yahoo(
         transport=_FakeCoinbaseTransport(candles_by_gran={base_gran: series}),
         cache_path=cb_cache,
     )
-    yahoo, yahoo_calls = _yahoo_spy([])
-    provider = DefaultMarketDataProvider(yahoo=yahoo, coinbase=cb)
+    provider = DefaultMarketDataProvider(coinbase=cb)
 
     resample_calls: list[str] = []
 
@@ -359,8 +330,7 @@ def test_coarse_timeframes_derive_from_coinbase_base_not_yahoo(
     assert resample_calls == [timeframe]  # derived on read (ADR-0028)
     assert bars, "derivation produced bars"
     assert all(b.timeframe == timeframe for b in bars)
-    assert all(b.source == "coinbase" for b in bars)  # base fetched from Coinbase, never Yahoo
-    assert yahoo_calls == []
+    assert all(b.source == "coinbase" for b in bars)  # base fetched from Coinbase
 
     # Deterministic: a byte-stable re-run (same inputs -> same output).
     rerun = provider.get_ohlcv("BTC-USD", timeframe, _BASE, end)
@@ -373,7 +343,7 @@ def test_coarse_timeframes_derive_from_coinbase_base_not_yahoo(
 def test_source_scoped_read_excludes_orphaned_yahoo_bars(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A Yahoo-sourced BTC-USD row pre-seeded in the cache is never returned once
+    """A legacy Yahoo-sourced BTC-USD row pre-seeded in the cache is never returned once
     BTC-USD routes to Coinbase — the source-scoped read is the guard against the
     provenance switch leaking mixed bars (ADR-0076). The Coinbase fetch fills the
     window with its own bars; the physically-present Yahoo rows stay behind the
@@ -410,8 +380,7 @@ def test_source_scoped_read_excludes_orphaned_yahoo_bars(
         transport=_FakeCoinbaseTransport(candles_by_gran={_STEP_15M: cb_candles}),
         cache_path=cb_cache,
     )
-    yahoo, _ = _yahoo_spy([])
-    provider = DefaultMarketDataProvider(yahoo=yahoo, coinbase=cb, bar_repository=repo)
+    provider = DefaultMarketDataProvider(coinbase=cb, bar_repository=repo)
 
     end = _BASE + timedelta(minutes=60)
     bars = provider.get_ohlcv("BTC-USD", "15m", _BASE, end)
@@ -431,51 +400,34 @@ def test_source_scoped_read_excludes_orphaned_yahoo_bars(
 # --- (e) search label reflects the routed source ---------------------------------
 
 
-def test_search_relabels_dual_listed_symbol_to_its_routed_source(
+def test_search_labels_each_hit_with_its_routed_source(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A suggestion's source label must match where get_ohlcv routes it
-    (ADR-0026 searchable==fetchable; ADR-0076). A dual-listed `BTC-USD` (returned
-    by Yahoo AND listed by Coinbase) surfaces as Coinbase with Yahoo's nicer name
-    kept; a Yahoo-only symbol is untouched; a symbol in both exchange sets takes
-    Binance (precedence); exchange-only symbols append with their own labels."""
-    yahoo, _ = _yahoo_spy([])
-    # Yahoo's raw search: BTC-USD (its crypto composite, exch 'CCC'), a
-    # Yahoo-only future, and 'BTCX' which both exchanges also list.
-    monkeypatch.setattr(
-        yahoo,
-        "search",
-        lambda query: [
-            SymbolInfo(
-                symbol="BTC-USD", name="Bitcoin USD", exchange="CCC", quote_type="Cryptocurrency"
-            ),
-            SymbolInfo(
-                symbol="BTC=F", name="Bitcoin Futures", exchange="CME", quote_type="Futures"
-            ),
-            SymbolInfo(symbol="BTCX", name="Bitcoin X", exchange="NYS", quote_type="Equity"),
-        ],
-    )
+    (ADR-0026 searchable==fetchable; ADR-0076). Binance hits come first; a
+    symbol in both exchange sets takes Binance (precedence, deduplicated);
+    Coinbase-only symbols append with the Coinbase label."""
     cb_cache = tmp_path / "coinbase_products.json"
     _write_coinbase_cache(cb_cache, ["BTC-USD", "BTC-USDC", "BTCX"])
     cb = _coinbase_adapter(monkeypatch, transport=_FakeCoinbaseTransport(), cache_path=cb_cache)
     bn_cache = tmp_path / "binance_exchange_info.json"
     _write_binance_cache(bn_cache, ["BTCUSDT", "BTCX"])
     bn = _binance_adapter(monkeypatch, transport=_FakeBinanceTransport(), cache_path=bn_cache)
-    provider = DefaultMarketDataProvider(yahoo=yahoo, binance=bn, coinbase=cb)
+    provider = DefaultMarketDataProvider(binance=bn, coinbase=cb)
 
     results = provider.search_symbols("BTC")
     by_symbol = {r.symbol: r for r in results}
 
-    # Dual-listed: relabeled to Coinbase (its routed source), Yahoo name kept.
-    assert by_symbol["BTC-USD"].exchange == "Coinbase"
-    assert by_symbol["BTC-USD"].name == "Bitcoin USD"
-    # Yahoo-only future: label untouched.
-    assert by_symbol["BTC=F"].exchange == "CME"
+    # Deduplicated: BTCX (in both sets) appears exactly once.
+    assert [r.symbol for r in results].count("BTCX") == 1
     # In BOTH exchange sets -> Binance wins precedence (mirrors _ohlcv_route).
     assert by_symbol["BTCX"].exchange == "Binance"
-    # Exchange-only symbols Yahoo didn't return append with their own labels.
     assert by_symbol["BTCUSDT"].exchange == "Binance"
+    assert by_symbol["BTC-USD"].exchange == "Coinbase"
     assert by_symbol["BTC-USDC"].exchange == "Coinbase"
-    # The relabel matches what OHLCV routing would pick, for each symbol.
+    # Binance hits precede Coinbase-only hits.
+    exchanges = [r.exchange for r in results]
+    assert exchanges == sorted(exchanges, key=lambda e: e != "Binance")
+    # The label matches what OHLCV routing would pick, for each symbol.
     assert provider._ohlcv_route("BTC-USD")[0] == "coinbase"
     assert provider._ohlcv_route("BTCX")[0] == "binance"

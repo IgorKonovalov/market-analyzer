@@ -29,7 +29,6 @@ from market_analyser.alerts.types import (
     NOTE_MAX_LENGTH,
     IndicatorThresholdParams,
     PatternParams,
-    StrategySignalParams,
     UnknownWatchKindError,
 )
 from market_analyser.persistence.engine import (
@@ -98,19 +97,6 @@ class TestParamsRoundTrip:
         loaded = watches.get(created.id)
         assert loaded is not None
         assert loaded.params == PatternParams(pattern="hammer")
-
-    def test_strategy_signal_round_trips(self, watches: WatchesRepository) -> None:
-        created = watches.create(
-            symbol="BTC-USD",
-            timeframe="1d",
-            kind="strategy_signal",
-            params={"strategy_id": "rsi_stop", "params": {"period": 14}},
-            interval_seconds=86_400,
-            created_at=CREATED_AT,
-        )
-        loaded = watches.get(created.id)
-        assert loaded is not None
-        assert loaded.params == StrategySignalParams(strategy_id="rsi_stop", params={"period": 14})
 
 
 class TestCreateBoundary:

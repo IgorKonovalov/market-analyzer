@@ -4,8 +4,8 @@ The one place the exogenous metric series get a clock. A lifespan-managed
 asyncio task (the ADR-0055 watch-scheduler pattern: started after persistence
 is up, cancelled on shutdown, absent when persistence is absent) ticks on a
 configurable interval (default hourly — the store's bucket size) and tops up
-every series the v2 forecast feature set requires. `EXOGENOUS_SERIES_IDS_V2`
-is the duty list's source of truth — no second registry (Plan 0061).
+every context series the chart reads use. `ACCRUED_SERIES_IDS` is the duty
+list's source of truth.
 
 Per series, one tick does:
 
@@ -30,7 +30,7 @@ in the `MetricAccrualHeartbeat` (cleared on the next clean pass) and logged
 with the series id. `/healthz` exposes the heartbeat beside the watch
 scheduler's, so "when did the store last actually warm" is one GET away.
 
-Pacing: series are accrued serially within a tick, in `EXOGENOUS_SERIES_IDS_V2`
+Pacing: series are accrued serially within a tick, in `ACCRUED_SERIES_IDS`
 order (deterministic, never hash iteration), and every wire call goes through
 the adapters' own documented pacing (CoinMetrics 10 req/6s, Binance
 pagination) — the cold-start burst is bounded and one-time (Plan 0061 risk
@@ -70,8 +70,16 @@ from market_analyser.data.metric_series import (
 )
 from market_analyser.data.sources import MetricSeriesSource
 from market_analyser.data.types import MacroContext
-from market_analyser.forecast.features import EXOGENOUS_SERIES_IDS_V2
 from market_analyser.persistence.repositories.metric_points import MetricPointsRepository
+
+# The duty list, in accrual order (deterministic, never hash iteration).
+ACCRUED_SERIES_IDS: tuple[str, ...] = (
+    SERIES_FNG_VALUE,
+    SERIES_COINGECKO_BTC_DOMINANCE,
+    SERIES_BINANCE_FUNDING_RATE_BTCUSDT,
+    SERIES_BINANCE_OPEN_INTEREST_BTCUSDT,
+    SERIES_COINMETRICS_BTC_MVRV,
+)
 
 # The accrual clock's default cadence: hourly, the store's bucket size for the
 # accrue-only series (ADR-0056). `AppConfig.metric_accrual_interval_seconds`
@@ -156,7 +164,7 @@ class MetricAccrualJob:
         self._last_tick_at: datetime | None = None
         self._tick_count = 0
         self._series_last_success_at: dict[str, datetime | None] = {
-            series_id: None for series_id in EXOGENOUS_SERIES_IDS_V2
+            series_id: None for series_id in ACCRUED_SERIES_IDS
         }
         self._series_errors: dict[str, str] = {}
         self._last_tick_error: str | None = None
@@ -193,10 +201,10 @@ class MetricAccrualJob:
             self._running = False
 
     async def tick_once(self, now: datetime) -> None:
-        """Accrue every duty series once, serially, in `EXOGENOUS_SERIES_IDS_V2`
+        """Accrue every duty series once, serially, in `ACCRUED_SERIES_IDS`
         order. Per-series errors are contained and recorded in the heartbeat;
         one failing upstream never blocks the others (Plan 0061 done-when)."""
-        for series_id in EXOGENOUS_SERIES_IDS_V2:
+        for series_id in ACCRUED_SERIES_IDS:
             try:
                 await asyncio.to_thread(self._accrue_series, series_id, now)
             except Exception as exc:
@@ -232,7 +240,7 @@ class MetricAccrualJob:
         elif series_id == SERIES_COINMETRICS_BTC_MVRV:
             self._top_up(self._sources.mvrv, series_id, as_of_ts)
         else:
-            # The duty list is EXOGENOUS_SERIES_IDS_V2; a series this dispatch
+            # The duty list is ACCRUED_SERIES_IDS; a series this dispatch
             # doesn't know is a wiring bug to surface, not skip.
             raise ValueError(f"metric accrual has no duty handler for series {series_id!r}")
 

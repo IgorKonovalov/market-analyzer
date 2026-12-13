@@ -35,7 +35,7 @@ def search_symbols(
     try:
         return provider.search_symbols(query=q)
     except (UpstreamDataError, ResilientHttpError) as exc:
-        # Upstream (Yahoo) failed or exhausted retries — surface a clean 502.
+        # Upstream failed or exhausted retries — surface a clean 502.
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

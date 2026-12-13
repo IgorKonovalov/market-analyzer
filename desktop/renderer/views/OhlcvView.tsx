@@ -1,15 +1,10 @@
 /**
  * The chart route. **Controlled** — the parent (App.tsx) owns symbol,
- * timeframe, range, overlays, and the live-highlights buffer, so SSE
- * envelopes from `useEventStream` can mutate the chart context without
- * remounting (Plan 0007 phase 4).
+ * timeframe, range, and overlays, so SSE envelopes from `useEventStream` can
+ * mutate the chart context without remounting (Plan 0007 phase 4).
  *
  * The view still owns the four async states (loading / error / empty /
  * populated) and the Refresh button — those are local UI concerns.
- *
- * Live highlights and polled annotations are merged here and deduped on
- * `(event_ts, kind)` so a live `chart.highlight` event followed by the
- * polled annotation row ~1 s later does not produce a duplicate marker.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -22,10 +17,9 @@ import type { Timeframe } from '../lib/timeframes'
 import { useAnnotationsPoll } from '../hooks/useAnnotationsPoll'
 import { useBackfillState } from '../hooks/useBackfillState'
 import { useOhlcvHistory } from '../hooks/useOhlcvHistory'
-import { useQuotePoll } from '../hooks/useQuotePoll'
-import type { Divergence, DrawingSpec, Marker, OverlaySpec, TrendlineSpec } from '../types/events'
+import type { Divergence, DrawingSpec, OverlaySpec, TrendlineSpec } from '../types/events'
 import type { Annotation } from '../types/sidecar/annotation'
-import type { QuoteResponse } from '../types/sidecar/quote-response'
+import type { Bar } from '../types/sidecar/bar'
 import styles from './OhlcvView.module.css'
 
 export interface OhlcvViewProps {
@@ -35,7 +29,6 @@ export interface OhlcvViewProps {
   range_start: string
   /** ISO 8601 UTC, inclusive. */
   range_end: string
-  liveHighlights: Marker[]
   /** Plan 0007 phase 4.5: overlay specs to render on top of the candlestick
    * series. The chart renders supported kinds (ema, sma) and logs-and-skips
    * unsupported ones (rsi, macd, bbands). */
@@ -60,7 +53,6 @@ export function OhlcvView({
   timeframe,
   range_start,
   range_end,
-  liveHighlights,
   overlays,
   trendlines,
   divergences,
@@ -93,11 +85,6 @@ export function OhlcvView({
   )
   const { annotations } = useAnnotationsPoll({ symbol, timeframe, start: annStart, end })
   const { isBackfilling, error: backfillError } = useBackfillState({ symbol, timeframe, refetch })
-  // Live, symbol-level price — keyed on symbol only, so it is independent of the
-  // selected timeframe and never derives from the last bar's close (Plan 0047).
-  // `quoteError` is set while the latest poll is failing (the hook keeps the
-  // last-known quote on screen) so the header can flag a possibly-stale price.
-  const { quote, error: quoteError } = useQuotePoll({ symbol })
 
   // A fresh backfill failure re-shows the toast even if a prior one was dismissed.
   const [toastDismissed, setToastDismissed] = useState(false)
@@ -132,10 +119,7 @@ export function OhlcvView({
     return undefined
   }, [isRefetching, error])
 
-  const mergedAnnotations = useMemo(
-    () => mergePolledAndLive(annotations, liveHighlights, symbol, timeframe),
-    [annotations, liveHighlights, symbol, timeframe],
-  )
+  const chartMarkers = useMemo(() => annotationsToMarkers(annotations), [annotations])
 
   return (
     <section className={styles.root} aria-label={t('ohlcv.viewLabel', { symbol, timeframe })}>
@@ -147,7 +131,7 @@ export function OhlcvView({
           onTimeframeChange={onTimeframeChange}
           disabled={isLoading}
         />
-        <PriceHeader symbol={symbol} quote={quote} disconnected={quoteError !== null} />
+        <PriceHeader symbol={symbol} bars={bars ?? []} />
         <button
           type="button"
           className={styles.refresh}
@@ -215,14 +199,13 @@ export function OhlcvView({
         {!isLoading && !error && bars && bars.length > 0 && (
           <CandlestickChart
             bars={bars}
-            annotations={mergedAnnotations}
+            annotations={chartMarkers}
             overlays={overlays}
             trendlines={trendlines}
             divergences={divergences}
             agentDrawings={agentDrawings}
             symbol={symbol}
             timeframe={timeframe}
-            quote={quote}
             onReachLeftEdge={loadOlder}
             historyTriggerEnabled={!isLoadingOlder && !reachedStart}
             ariaLabel={t('ohlcv.chartLabel', { symbol, timeframe, count: bars.length })}
@@ -267,44 +250,35 @@ export function OhlcvView({
 
 /** Fixed `en-US` formatting so the rendered price is deterministic regardless of
  * the host locale (and asserts cleanly in tests). Two decimals + thousands
- * separators; the currency is appended when the quote carries one. */
-function formatPrice(price: number, currency: string): string {
-  const num = price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return currency ? `${num} ${currency}` : num
+ * separators. */
+function formatPrice(price: number): string {
+  return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 export interface PriceHeaderProps {
   symbol: string
-  quote: QuoteResponse | null
-  /** True while the latest `/quote` poll is failing. The hook keeps the
-   * last-known quote on screen, so the displayed price may be stale — dim it and
-   * show a `disconnected` badge so the user isn't misled by a frozen number. */
-  disconnected?: boolean
+  /** The already-loaded OHLCV buffer; the header reads its last bar. */
+  bars: ReadonlyArray<Bar>
 }
 
 /**
- * The live current-price header (Plan 0047 phase 6). Shows one symbol-level
- * price fed by `useQuotePoll`, independent of the selected timeframe. Until the
- * first quote resolves (or if every poll has failed), it shows an em dash — it
- * never derives a price from the chart's last bar. The day change renders in the
- * bullish/bearish theme tokens. When `disconnected`, the price is dimmed and a
- * `disconnected` badge appears — the shown value is the last-known one and may be
- * stale (e.g. upstream throttling), so this avoids a silently-frozen price.
+ * The current-price header. Shows the last loaded bar's close and its change
+ * against the previous bar's close (Plan 0118: the live `/quote` poll is gone, so
+ * the price comes from the OHLCV data the chart already holds — no extra fetch).
+ * Shows an em dash until bars load. The change renders in the bullish/bearish
+ * theme tokens.
  */
-export function PriceHeader({
-  symbol,
-  quote,
-  disconnected = false,
-}: PriceHeaderProps): JSX.Element {
-  const change = quote?.change_pct ?? null
+export function PriceHeader({ symbol, bars }: PriceHeaderProps): JSX.Element {
+  const last = bars.length > 0 ? bars[bars.length - 1] : undefined
+  const prev = bars.length > 1 ? bars[bars.length - 2] : undefined
+  const change =
+    last !== undefined && prev !== undefined && prev.close !== 0
+      ? ((last.close - prev.close) / prev.close) * 100
+      : null
   return (
     <div className={styles.priceHeader} aria-label={t('ohlcv.currentPriceLabel', { symbol })}>
-      <span
-        className={styles.priceValue}
-        data-testid="price-value"
-        data-stale={disconnected && quote ? 'true' : undefined}
-      >
-        {quote ? formatPrice(quote.price, quote.currency) : '—'}
+      <span className={styles.priceValue} data-testid="price-value">
+        {last !== undefined ? formatPrice(last.close) : '—'}
       </span>
       {change !== null && (
         <span
@@ -316,64 +290,15 @@ export function PriceHeader({
           {change.toFixed(2)}%
         </span>
       )}
-      {disconnected && (
-        <span
-          className={styles.priceStale}
-          role="status"
-          data-testid="price-disconnected"
-          aria-label={t('ohlcv.disconnectedLabel', { symbol })}
-        >
-          <span className={styles.priceStaleDot} aria-hidden="true" />
-          {t('ohlcv.disconnected')}
-        </span>
-      )}
     </div>
   )
 }
 
-/**
- * Merge polled DB annotations (authoritative, ~1 Hz) with the in-memory
- * live-highlights buffer (immediate, from SSE) into one `ChartMarker[]` the chart
- * draws. Dedup key is `(event_ts, pattern, kind)` (Plan 0049 / ADR-0045) — when a
- * polled row arrives for a marker the SSE event already surfaced, the polled row
- * wins. Keying on `pattern` lets two DISTINCT patterns on one bar+direction both
- * survive; persisted annotations carry no `pattern`, so they fall back to the old
- * `(event_ts, kind)` behaviour via the empty segment.
- *
- * Unlike the old path, this no longer down-casts live markers to `Annotation`
- * (which can't hold `neutral_marker`, `pattern`, a span, or `strength`): both
- * sources map into the richer `ChartMarker` so identity/span/strength survive to
- * the chart layer (phase 7 draws spans; the neutral kind renders in phase 6).
- *
- * Exported for direct unit testing.
- */
-function markerKey(event_ts: string, pattern: string | null | undefined, kind: string): string {
-  return `${event_ts}|${pattern ?? ''}|${kind}`
-}
-
-export function mergePolledAndLive(
-  polled: Annotation[],
-  live: Marker[],
-  _symbol: string,
-  _timeframe: string,
-): ChartMarker[] {
-  const polledMarkers: ChartMarker[] = polled.map((a) => ({
+/** Map the polled DB annotations into the `ChartMarker[]` the chart draws. */
+function annotationsToMarkers(polled: Annotation[]): ChartMarker[] {
+  return polled.map((a) => ({
     event_ts: a.event_ts,
     kind: a.kind,
     label: a.label ?? null,
   }))
-  if (live.length === 0) return polledMarkers
-  const seen = new Set(polled.map((a) => markerKey(a.event_ts, null, a.kind)))
-  const onlyLive: ChartMarker[] = live
-    .filter((m) => !seen.has(markerKey(m.event_ts, m.pattern, m.kind)))
-    .map((m) => ({
-      event_ts: m.event_ts,
-      kind: m.kind,
-      label: m.label ?? null,
-      pattern: m.pattern ?? null,
-      span_start_ts: m.span_start_ts ?? null,
-      span_end_ts: m.span_end_ts ?? null,
-      strength: m.strength ?? null,
-    }))
-  return [...polledMarkers, ...onlyLive]
 }

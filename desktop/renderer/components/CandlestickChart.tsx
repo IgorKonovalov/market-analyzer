@@ -30,8 +30,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { t } from '../lib/i18n'
 import { useChartGestures } from '../hooks/useChartGestures'
-import { useChartPatternRecompute } from '../hooks/useChartPatternRecompute'
-import { useChartScans } from '../hooks/useChartScans'
 import { useChartTooltip } from '../hooks/useChartTooltip'
 import { useLazyHistoryTrigger } from '../hooks/useLazyHistoryTrigger'
 import type { ChartMarker } from '../lib/markers'
@@ -63,7 +61,6 @@ import type {
   OverlaySpec,
   TrendlineSpec,
 } from '../types/events'
-import type { QuoteResponse } from '../types/sidecar/quote-response'
 import styles from './CandlestickChart.module.css'
 
 // Stable no-op for the lazy-history trigger when no `onReachLeftEdge` is wired
@@ -97,8 +94,8 @@ interface Props {
   annotations?: ChartMarker[]
   overlays?: ReadonlyArray<OverlaySpec>
   /** Plan 0052 phase 4 (ADR-0049): sloped trendlines (necklines, triangle/wedge
-   * bounds) from `chart.show`/`chart.update`, drawn by the trendline primitive
-   * via `useTrendlines`. Dashed = forming, solid = confirmed. */
+   * bounds) from the `chart.trendlines` SSE channel (the agent's chart-pattern
+   * tool), drawn by the trendline primitive. Dashed = forming, solid = confirmed. */
   trendlines?: ReadonlyArray<TrendlineSpec>
   /** Plan 0091 phase 9 (ADR-0090): price↔oscillator divergences from the dedicated
    * `chart.divergences` channel, drawn by `useDivergences` as two segments — price
@@ -113,10 +110,6 @@ interface Props {
    * (Plan 0014; gestures forward unconditionally per ADR-0101). */
   symbol?: string
   timeframe?: string
-  /** Plan 0049 phase 10: the live quote the parent already polls (`useQuotePoll`).
-   * When its `as_of` falls within the latest bar's period, the chart updates the
-   * forming bar in place (no refetch, no new bar). */
-  quote?: QuoteResponse | null
   /** Plan 0030: fired when the user scrolls near the buffer's left edge so the
    * parent can fetch + prepend older bars. */
   onReachLeftEdge?: () => void
@@ -135,7 +128,6 @@ export function CandlestickChart({
   ariaLabel,
   symbol,
   timeframe,
-  quote,
   onReachLeftEdge,
   historyTriggerEnabled = false,
 }: Props): JSX.Element {
@@ -209,17 +201,6 @@ export function CandlestickChart({
     styleVersion,
     containerRef,
   })
-  // Pattern-scan triggers + their button status (Plan 0049 ph8 / Plan 0064 ph5),
-  // sweeping the current visible range via the typed client (Plan 0072 phase 8:
-  // `useChartScans`).
-  const {
-    scanStatus,
-    chartScanStatus,
-    scanVisibleRange,
-    scanChartPatternsVisibleRange,
-    recomputeTrendlines,
-  } = useChartScans(controller.chartRef, { symbol, timeframe })
-
   // Drive the imperative controller from React state (Plan 0098 thin-C:
   // `useChartSync`): one forward effect per controller method, in the order the
   // chart's invariants require. Returns the fib/pivot + market-structure reconciles'
@@ -232,7 +213,6 @@ export function CandlestickChart({
     effectiveOverlays,
     hidden,
     divergences,
-    quote,
     timeframe,
     effectiveTheme,
     effectiveThemeRef,
@@ -307,18 +287,6 @@ export function CandlestickChart({
     rebuildToken: candleType,
   })
 
-  // Recompute chart-pattern trendlines on mount + debounced visible-range settle
-  // (Plan 0064 phase 5, ADR-0059) so the lines are re-derived for the bars on
-  // screen and return after a reload. Called after the chart-creation effect so
-  // `chartRef` is populated on mount; gated off until symbol+timeframe are known.
-  useChartPatternRecompute(controller.chartRef, {
-    enabled: symbol !== undefined && timeframe !== undefined,
-    onRecompute: () => {
-      void recomputeTrendlines()
-    },
-    rebuildToken: candleType,
-  })
-
   // Candlestick markers + pattern-span band (Plan 0049 phases 7 & 10 / Plan 0071
   // phase 2): draw only the enabled groups' markers + spans, themed, with the
   // clicked-bar affordance and hover emphasis. Stays here (not in `useChartSync`)
@@ -383,16 +351,7 @@ export function CandlestickChart({
 
   return (
     <div className={styles.wrapper}>
-      <ChartToolbar
-        selectRangeMode={selectRangeMode}
-        toggleSelectRange={handleToggleSelectRange}
-        scanStatus={scanStatus}
-        chartScanStatus={chartScanStatus}
-        onScanPatterns={scanVisibleRange}
-        onScanChartPatterns={scanChartPatternsVisibleRange}
-        symbol={symbol}
-        timeframe={timeframe}
-      />
+      <ChartToolbar selectRangeMode={selectRangeMode} toggleSelectRange={handleToggleSelectRange} />
       <div className={styles.chartArea}>
         {/* Left-edge drawing dock (Plan 0097 phase 2, ADR-0091), filling the slot
             Plan 0096 reserved. The rail arms tools; the drawing layer + edit
@@ -463,7 +422,7 @@ export function CandlestickChart({
         {/* The LAYERS checklist is retired — layer control lives in the inline
             legend (phases 2/3). The right dock is now a collapsible, contextual
             symbol-details panel (Plan 0096 phase 4). */}
-        <ChartSidePanel symbol={symbol} bars={bars} quote={quote} />
+        <ChartSidePanel symbol={symbol} bars={bars} />
       </div>
     </div>
   )

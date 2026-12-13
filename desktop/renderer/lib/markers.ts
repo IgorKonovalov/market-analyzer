@@ -11,13 +11,12 @@ import type { MarkerKind } from '../types/events'
 const MARKER_LABEL_MAX = 24
 
 /**
- * The renderer's unified marker model (Plan 0049 / ADR-0045). Both the polled
- * annotations (persisted, bull/bear only) and the live `chart.highlight` markers
- * (which can be `neutral_marker` and carry `pattern` / a bar span / `strength`)
- * are mapped into this one shape before the chart draws them, so the lossy
- * coercion-to-`Annotation` is gone and the span/strength/identity survive to the
- * chart layer. A point marker leaves `span_*` unset; a multi-bar pattern carries
- * both endpoints (phase 7 draws the span box from them).
+ * The renderer's unified marker model (Plan 0049 / ADR-0045). The polled
+ * annotations (persisted, bull/bear only) are mapped into this shape before the
+ * chart draws them. The richer optional fields (`neutral_marker`, `pattern`, a bar
+ * span, `strength`) were fed by the live `chart.highlight` channel, which Plan 0118
+ * removed; they stay optional until the phase 6 chart cleanup. A point marker
+ * leaves `span_*` unset; a multi-bar pattern carries both endpoints.
  */
 export interface ChartMarker {
   event_ts: string

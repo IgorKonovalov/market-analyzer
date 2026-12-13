@@ -23,22 +23,20 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Literal
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
+from market_analyser.alerts import scheduler as scheduler_module
+from market_analyser.alerts.evaluate import EvaluationDetail, evaluate_watch_detail
 from market_analyser.alerts.scheduler import WatchScheduler
 from market_analyser.alerts.types import Watch
 from market_analyser.data.timeframes import bar_duration
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
 from market_analyser.events import AlertTriggeredPayloadV1, EventBus
@@ -104,48 +102,12 @@ class _SeededProvider:
     def search_symbols(self, query: str, as_of: datetime | None = None) -> Sequence[SymbolInfo]:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, Any],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self,
-        symbol: str,
-        window: str,
-        source: Literal["rss-vader", "stocktwits", "reddit", "x"] = "rss-vader",
-        as_of: datetime | None = None,
-    ) -> SentimentSample:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self,
         market: Literal["crypto"],
         window: str = "current",
         as_of: datetime | None = None,
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self,
-        market: Literal["crypto"] = "crypto",
-        as_of: datetime | None = None,
-    ) -> MacroContext:
         raise NotImplementedError
 
 
@@ -351,22 +313,31 @@ class TestContainmentAndHeartbeat:
         watches: WatchesRepository,
         provider: _SeededProvider,
         bus: EventBus,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """One watch whose evaluation raises (a strategy_signal naming a
-        strategy the registry does not know — the repository stores it
-        structurally, only the tool boundary resolves strategies) does not
-        stop the tick: the healthy watch on the same series still evaluates
-        and later fires, the error lands in the heartbeat keyed by watch id,
-        and the scheduler keeps ticking."""
+        """One watch whose evaluation raises (the evaluator is patched to fail
+        for that watch id only) does not stop the tick: the healthy watch on
+        the same series still evaluates and later fires, the error lands in
+        the heartbeat keyed by watch id, and the scheduler keeps ticking."""
         bad = watches.create(
             symbol="TEST",
             timeframe="1d",
-            kind="strategy_signal",
-            params={"strategy_id": "gone_strategy", "params": {}},
+            kind="pattern",
+            params={"pattern": "doji"},
             interval_seconds=int(_DAY.total_seconds()),
             created_at=_CREATED_AT,
         )
         good = _close_below_watch(watches, level=100.0)
+        real_evaluate = evaluate_watch_detail
+
+        def _failing_for_bad(
+            watch: Watch, bars: Sequence[Bar], *, now: datetime
+        ) -> EvaluationDetail:
+            if watch.id == bad.id:
+                raise ValueError("evaluator exploded on this watch")
+            return real_evaluate(watch, bars, now=now)
+
+        monkeypatch.setattr(scheduler_module, "evaluate_watch_detail", _failing_for_bad)
         subscription = bus.subscribe()
 
         async def _scenario() -> None:
@@ -382,7 +353,7 @@ class TestContainmentAndHeartbeat:
             assert heartbeat.last_tick_at == t2
             assert heartbeat.tick_count == 2
             assert bad.id in heartbeat.watch_errors
-            assert "gone_strategy" in heartbeat.watch_errors[bad.id]
+            assert heartbeat.watch_errors[bad.id] == "ValueError: evaluator exploded on this watch"
             assert good.id not in heartbeat.watch_errors
 
             # The healthy watch fired despite its neighbour's error.

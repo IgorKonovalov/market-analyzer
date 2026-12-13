@@ -16,7 +16,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { navigateViaMenu } from './nav-helper'
+import { navigateTo } from './nav-helper'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -28,7 +28,7 @@ test('Appearance control changes the theme and the choice persists across reload
   await window.waitForLoadState('domcontentloaded')
 
   // Navigate to Settings (folded behind the collapsed nav menu since Plan 0096).
-  await navigateViaMenu(window, 'nav-settings')
+  await navigateTo(window, 'nav-settings')
   await expect(window.getByTestId('theme-option-dark')).toBeVisible({ timeout: 15_000 })
 
   // Pin Light first so the comparison is deterministic regardless of the OS

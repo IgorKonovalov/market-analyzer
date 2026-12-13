@@ -12,8 +12,7 @@ time so downstream code (strategies, backtests, the chart) can trust the values.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -102,59 +101,15 @@ class Quote(BaseModel):
 
 
 class SymbolInfo(BaseModel):
-    """Symbol-search result (Plan 0024). `symbol` is in Yahoo's native namespace
-    and is therefore directly fetchable by `get_ohlcv` — the suggestion and fetch
-    namespaces are the same set by construction (ADR-0026)."""
+    """Symbol-search result. `symbol` is in the routed exchange's namespace and is
+    therefore directly fetchable by `get_ohlcv` (ADR-0026)."""
 
     model_config = ConfigDict(frozen=True)
 
-    symbol: str = Field(min_length=1)  # Yahoo-native, fetchable by get_ohlcv — e.g. "BTC-USD"
-    name: str  # Yahoo longname / shortname / symbol fallback
-    exchange: str = ""  # Yahoo exchDisp / exchange display string — e.g. "CCC", "NASDAQ", "CME"
-    quote_type: str = ""  # Yahoo typeDisp / quoteType — e.g. "Cryptocurrency", "Equity", "ETF"
-
-
-class ScreenerRow(BaseModel):
-    """One row of screener output. Reserved for phase that implements get_screener."""
-
-    model_config = ConfigDict(frozen=True)
-
-    symbol: str = Field(min_length=1)
-    fields: dict[str, float | str | None] = Field(default_factory=dict)
-
-
-class SentimentSample(BaseModel):
-    """Aggregated sentiment reading for a symbol over a window (Plan 0010)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    symbol: str = Field(min_length=1)
-    score: float
-    window: str
-    as_of: datetime
-    source: str = Field(min_length=1)
-    # {"positive": n, "negative": n, "neutral": n} over the scored items.
-    breakdown: dict[str, int] = Field(default_factory=dict)
-
-
-class NewsItem(BaseModel):
-    """A single news item from the RSS news adapter (Plan 0010)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    # "" = no symbol filter was applied (fetch(symbol=None)); otherwise the
-    # applied filter, e.g. "BTC". Permits "" so the no-filter sentinel is
-    # constructible; kept as `str` (not `str | None`) so downstream code does
-    # not grow Optional-handling. See plan 0010 phase 1.
-    symbol: str = ""
-    title: str
-    url: str
-    published_at: datetime
-    source: str = Field(min_length=1)
-    summary: str = ""
-    # VADER compound score over title + summary, in [-1.0, 1.0]; None unless the
-    # adapter was asked for sentiment (fetch(with_sentiment=True)). Plan 0010 ph2.
-    compound_sentiment: float | None = None
+    symbol: str = Field(min_length=1)  # fetchable by get_ohlcv, e.g. "BTCUSDT", "BTC-USD"
+    name: str
+    exchange: str = ""  # the routed source label
+    quote_type: str = ""
 
 
 class MarketSentimentSample(BaseModel):
@@ -225,100 +180,6 @@ class MacroContext(BaseModel):
         return v
 
 
-class SpotBalance(BaseModel):
-    """One spot-wallet asset balance from a venue account read (Plan 0041).
-
-    Quantities only — a spot balance carries no entry price (the venue does not
-    record one) and no USD value (valuation is the aggregator's job, with its
-    pricing reference named as provenance). Zero-total balances are dropped at
-    the adapter boundary, so a parsed balance always holds something.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    asset: str = Field(min_length=1)  # venue asset code, e.g. "BTC"
-    free: float = Field(ge=0)
-    locked: float = Field(ge=0)
-
-    @field_validator("free", "locked")
-    @classmethod
-    def _amounts_must_be_finite(cls, v: float) -> float:
-        if not math.isfinite(v):
-            raise ValueError("balance amounts must be finite (no NaN/Inf)")
-        return v
-
-    @model_validator(mode="after")
-    def _must_hold_something(self) -> SpotBalance:
-        if self.free + self.locked <= 0:
-            raise ValueError("a spot balance must hold a positive total")
-        return self
-
-
-class FuturesPosition(BaseModel):
-    """One open USDⓈ-M futures position from a venue account read (Plan 0041).
-
-    Deliberately distinct from `SpotBalance` (the Plan 0041 open question,
-    resolved as proposed): a derivative position has an entry price that serves
-    as its cost basis, a signed quantity (negative = short), and a venue-marked
-    price — none of which a spot balance has. Flat (zero-quantity) rows are
-    dropped at the adapter boundary.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    symbol: str = Field(min_length=1)  # venue-native contract symbol, e.g. "BTCUSDT"
-    quantity: float  # signed base-asset amount; negative = short, never zero
-    entry_price: float = Field(gt=0)
-    position_side: str = Field(min_length=1)  # "BOTH" (one-way) | "LONG" | "SHORT" (hedge)
-    mark_price: float | None = None  # venue's own mark — the leg's pricing reference
-    unrealized_pnl_usd: float | None = None  # venue-computed, at the venue's mark
-
-    @field_validator("quantity", "entry_price")
-    @classmethod
-    def _measurements_must_be_finite(cls, v: float) -> float:
-        if not math.isfinite(v):
-            raise ValueError("position measurements must be finite (no NaN/Inf)")
-        return v
-
-    @field_validator("quantity")
-    @classmethod
-    def _quantity_must_be_nonzero(cls, v: float) -> float:
-        if v == 0:
-            raise ValueError("an open position's quantity must be nonzero")
-        return v
-
-    @field_validator("mark_price", "unrealized_pnl_usd")
-    @classmethod
-    def _optional_measurements_must_be_finite(cls, v: float | None) -> float | None:
-        if v is not None and not math.isfinite(v):
-            raise ValueError("position measurements must be finite (no NaN/Inf)")
-        return v
-
-
-class AccountHoldings(BaseModel):
-    """A venue account's holdings snapshot — spot balances + open derivative
-    positions — for the cross-venue portfolio (Plan 0041 / ADR-0042).
-
-    `as_of` is the query instant of a live API read (there is no replayable
-    history), stamped once per fetch so the leg's freshness is carried as
-    provenance and never blended with other venues' legs.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    venue: str = Field(min_length=1)  # "binance"
-    spot: list[SpotBalance]
-    futures: list[FuturesPosition]
-    as_of: datetime
-
-    @field_validator("as_of")
-    @classmethod
-    def _as_of_must_be_utc(cls, v: datetime) -> datetime:
-        if v.tzinfo is None:
-            raise ValueError("as_of must be timezone-aware (UTC)")
-        return v.astimezone(UTC)
-
-
 class MarketOutcome(BaseModel):
     """One outcome of a prediction market with its market-implied probability
     (Plan 0040 / ADR-0041). `implied_probability` is the outcome's price directly
@@ -376,65 +237,6 @@ class PredictionMarket(BaseModel):
         return v.astimezone(UTC)
 
 
-# The event-calendar category vocabulary (Plan 0113 / ADR-0107): a closed set
-# naming the kind of scheduled forward fact. Token unlocks are deferred (ADR-0107 —
-# no keyless source, spend paused), so v1 is macro / earnings / listings; the set
-# extends additively when a funded unlocks source lands.
-EventCategory = Literal["macro", "earnings", "listings"]
-
-
-class MarketEvent(BaseModel):
-    """One scheduled forward market event (Plan 0113 / ADR-0107) — a *dated future
-    fact* (a FOMC/CPI/PCE release, an equity earnings date, a crypto listing/
-    delisting), structurally unlike a published news item and never a buy/sell call
-    (ADR-0029: conditions only, so there is deliberately no action/signal/side/
-    direction field — the read reports what IS scheduled, never what to DO).
-
-    Boundary-validated: `scheduled_at` is timezone-aware UTC (a listing uses its
-    detection time); `magnitude` — an optional per-event number where one applies
-    (e.g. an EPS estimate) — is finite when present. `note` carries an honest
-    coverage caveat or degrade reason for the individual event; source-level notes
-    (an inert/unconfigured provider) ride the tool payload's `notes` list instead.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    category: EventCategory
-    title: str = Field(min_length=1)
-    symbol: str | None = None  # equity/crypto symbol where applicable; None for macro
-    scheduled_at: datetime  # the event's date/time (UTC); listings use detection time
-    magnitude: float | None = None  # e.g. EPS estimate; None where not applicable
-    source: str = Field(min_length=1)  # "fomc_seed" | "fred" | "finnhub" | "binance" | ...
-    note: str | None = None  # honest coverage caveat / degrade reason for this event
-
-    @field_validator("scheduled_at")
-    @classmethod
-    def _scheduled_at_must_be_utc(cls, v: datetime) -> datetime:
-        if v.tzinfo is None:
-            raise ValueError("scheduled_at must be timezone-aware (UTC)")
-        return v.astimezone(UTC)
-
-    @field_validator("magnitude")
-    @classmethod
-    def _magnitude_must_be_finite(cls, v: float | None) -> float | None:
-        if v is not None and not math.isfinite(v):
-            raise ValueError("magnitude must be finite (no NaN/Inf)")
-        return v
-
-
-@dataclass(frozen=True)
-class CalendarFetch:
-    """One event-calendar source's contribution (Plan 0113 / ADR-0107): the events
-    it could read, plus any source-level `notes` (a degrade/inert reason not tied to
-    a single event — e.g. "FRED unconfigured", "upstream rate-limited"). Honest-
-    degrade by charter (ADR-0019): a dead, blocked, or unconfigured source returns
-    an empty `events` with a `notes` entry, never an exception and never a
-    fabricated event. A plain carrier — its events were validated at construction."""
-
-    events: Sequence[MarketEvent]
-    notes: Sequence[str] = field(default_factory=tuple)
-
-
 @dataclass(frozen=True)
 class Coverage:
     """Cache-only read result for backfill scheduling (Plan 0013): the bars
@@ -459,23 +261,14 @@ class BackfillResult:
 
 
 __all__ = [
-    "AccountHoldings",
     "BackfillResult",
     "Bar",
-    "CalendarFetch",
     "Coverage",
     "CryptoRegime",
-    "EventCategory",
-    "FuturesPosition",
     "MacroContext",
-    "MarketEvent",
     "MarketOutcome",
     "MarketSentimentSample",
-    "NewsItem",
     "PredictionMarket",
     "Quote",
-    "ScreenerRow",
-    "SentimentSample",
-    "SpotBalance",
     "SymbolInfo",
 ]

@@ -7,8 +7,8 @@
  *
  * The declarative API: `mount` / `setBars` / `dispose` (lifecycle), `setOverlays` /
  * `setPriceLines` / `setOscillators` (reconcilers), `setTrendlines` / `setIchimoku` /
- * `setDivergences` / `setMarkers` (primitive feeds), `restyle`, `setTimeframeAxis`
- * and `setQuote`. The work lives in focused sub-units (SeriesRegistry, PrimitiveHub,
+ * `setDivergences` / `setMarkers` (primitive feeds), `restyle` and
+ * `setTimeframeAxis`. The work lives in focused sub-units (SeriesRegistry, PrimitiveHub,
  * OverlayReconciler, OscillatorPaneReconciler, restyle) so this facade only
  * delegates. The component instantiates the controller once and reuses it across
  * candle-type rebuilds (dispose → mount on the same instance); the exposed ref-object
@@ -16,14 +16,12 @@
  * still-external hooks (OBV pane, fib/pivot, anchored VWAP, market structure) capture.
  */
 import { ColorType, createChart } from 'lightweight-charts'
-import type { IChartApi, ISeriesApi, Logical, UTCTimestamp } from 'lightweight-charts'
+import type { IChartApi, ISeriesApi, Logical } from 'lightweight-charts'
 
 import type { Bar } from '../../types/sidecar/bar'
-import type { QuoteResponse } from '../../types/sidecar/quote-response'
 import type { CandleSeriesType } from '../chartStyle'
 import { resolveChartStyle } from '../chartStyle'
 import { monthlyTickMarkFormatter } from '../chartAxis'
-import { timeframeDurationMs } from '../timeframes'
 import type { ChartMarker } from '../markers'
 import {
   PRICE_SCALE_ID,
@@ -360,37 +358,6 @@ export class ChartController {
         tickMarkFormatter: timeframe === '1mo' ? monthlyTickMarkFormatter : undefined,
       },
     })
-  }
-
-  /** Live forming-bar update (Plan 0049 phase 10): feed the already-polled `/quote`
-   * into the CURRENT bar via `series.update()`, but only when the quote's `as_of`
-   * falls within the latest bar's period — never rewrite a closed bar nor fabricate
-   * a new one. No lookahead: this is the live current bar, not historical replay. */
-  setQuote(
-    quote: QuoteResponse | null | undefined,
-    bars: Bar[],
-    timeframe: string | undefined,
-  ): void {
-    const series = this.seriesRegistry.mainRef.current
-    if (series === null || !quote || bars.length === 0) return
-    const periodMs = timeframeDurationMs(timeframe)
-    if (periodMs === null) return
-    const last = bars[bars.length - 1]
-    const lastStartMs = new Date(last.event_ts).getTime()
-    const asOfMs = new Date(quote.as_of).getTime()
-    if (asOfMs < lastStartMs || asOfMs >= lastStartMs + periodMs) return
-    const time = Math.floor(lastStartMs / 1000) as UTCTimestamp
-    if (this.candleType === 'line' || this.candleType === 'area') {
-      ;(series as ISeriesApi<'Line'>).update({ time, value: quote.price })
-    } else {
-      ;(series as ISeriesApi<'Candlestick'>).update({
-        time,
-        open: last.open,
-        high: Math.max(last.high, quote.price),
-        low: Math.min(last.low, quote.price),
-        close: quote.price,
-      })
-    }
   }
 
   /** Dispose the chart (which disposes its series, panes and primitives) and drop

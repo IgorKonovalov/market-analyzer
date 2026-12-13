@@ -88,26 +88,3 @@ def test_deterministic(bars: list[Bar]) -> None:
 def test_ewma_carries_forward_over_undefined_return() -> None:
     out = vol.ewma_vol_series([None, 0.1, None, 0.0], lam=0.5)
     assert out == [None, 0.1, 0.1, pytest.approx((0.5 * 0.01) ** 0.5)]
-
-
-def test_matches_forecast_originals_byte_for_byte(bars: list[Bar]) -> None:
-    """The salvage is a verbatim port: same outputs as the forecast/ originals.
-
-    Removed with `forecast/` in the next commit; the pinned golden values above carry on.
-    """
-
-    from market_analyser.forecast import regime as old_regime
-    from market_analyser.forecast import volatility as old_vol
-
-    closes = [b.close for b in bars]
-    assert vol.log_returns(closes) == old_vol._log_returns(closes)
-    rets = vol.log_returns(closes)
-    assert vol.ewma_vol_series(rets) == old_vol._ewma_vol_series(rets, old_vol.DEFAULT_EWMA_LAMBDA)
-    assert vol.atr_pct_series(bars) == old_regime._atr_pct_series(bars)
-    atr_pct = vol.atr_pct_series(bars)
-    assert [s.value if s else None for s in vol.vol_state_series(atr_pct)] == [
-        s.value if s else None for s in old_regime._vol_state_series(atr_pct)
-    ]
-    assert [s.value if s else None for s in vol.regime_label_series(bars)] == [
-        s.value if s else None for s in old_regime.build_regime_labels(bars)
-    ]

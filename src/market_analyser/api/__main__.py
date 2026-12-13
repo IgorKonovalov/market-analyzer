@@ -211,8 +211,6 @@ async def _serve(
     engine = make_engine(config.db_path)
     mcp_secret_path = default_app_data_dir() / MCP_SECRET_FILENAME
     mcp_secret = load_or_generate_mcp_secret(mcp_secret_path)
-    runs_dir = default_app_data_dir() / "runs"
-    runs_dir.mkdir(parents=True, exist_ok=True)
     _remove_stale_agent_mode_file(default_app_data_dir())
     secrets_store = SecretsStore(default_app_data_dir() / SECRETS_FILENAME)
     app = create_app(
@@ -221,23 +219,11 @@ async def _serve(
         mcp_secret_path=mcp_secret_path,
         secrets_store=secrets_store,
         engine=engine,
-        runs_dir=runs_dir,
         dev_origin=dev_origin,
         # Metric-store self-warming (Plan 0061, ADR-0056): the config.json
         # off-switch and interval reach the lifespan job here.
         metric_accrual_enabled=config.metric_accrual_enabled,
         metric_accrual_interval_seconds=config.metric_accrual_interval_seconds,
-        # Advisor track-record scoring (Plan 0080, ADR-0075): the config.json
-        # off-switch and interval reach the lifespan scorer here.
-        recommendation_scoring_enabled=config.recommendation_scoring_enabled,
-        recommendation_scoring_interval_seconds=config.recommendation_scoring_interval_seconds,
-        # DeFi LP position monitor (Plan 0099, ADR-0093): the config.json
-        # off-switch and the pinned wallet set reach the lifespan monitor here.
-        position_monitor_enabled=config.position_monitor_enabled,
-        position_monitor_wallets=config.position_monitor_wallets,
-        # DeFi P&L user-attested dust tokens (Plan 0093, ADR-0085): the config.json
-        # list reaches the engine (route + MCP tool) here.
-        defi_dust_tokens=config.defi_dust_tokens,
         # Remove the lockfile during the app's lifespan shutdown so cleanup runs
         # before uvicorn re-raises a captured SIGTERM (ADR-0022). The `_run_serve`
         # `finally` below is an idempotent backstop for non-serve exit paths.

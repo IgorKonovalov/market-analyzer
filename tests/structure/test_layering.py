@@ -3,12 +3,12 @@
 Plan 0072 phase 1 done-when (ADR-0065): the renderer→agent feedback *buffer*
 (`UIEventBuffer` / `UIEventEnvelope`) moved out of `api/ui_events/` into the
 neutral top-level `market_analyser.ui_events` core so that domain background
-loops — the watch scheduler today, DeFi jobs and backfill tomorrow — can produce
+loops — the watch scheduler, the metric accrual job, backfill — can produce
 agent-pollable events without depending **up** into the FastAPI transport layer.
 
 This is the same acyclic-graph invariant [ADR-0032] already holds for the SSE
 event bus. The static check *is* the acceptance gate (the plan's Risks section
-names it so): a fresh `alerts/`/`defi/`/`data/`/`analysis/` import of
+names it so): a fresh `alerts/`/`advisor/`/`data/`/`analysis/` import of
 `market_analyser.api.*` regresses the layering and must fail here.
 """
 
@@ -21,8 +21,8 @@ import market_analyser
 
 # Domain packages that must never import the api (transport/composition) layer.
 # They may only depend *downward* on neutral cores (`events/`, `ui_events/`,
-# `contracts/`, `persistence/`, ...).
-DOMAIN_PACKAGES = ("alerts", "defi", "data", "analysis")
+# `persistence/`, ...). (`defi/` left this list when Plan 0118 deleted it.)
+DOMAIN_PACKAGES = ("alerts", "advisor", "data", "analysis")
 
 FORBIDDEN_PREFIX = "market_analyser.api"
 

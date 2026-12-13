@@ -5,13 +5,6 @@ Four tools over the phase-1 repositories: `create_watch`, `list_watches`,
 manages watches; the in-sidecar scheduler (started in the app lifespan) does
 the evaluating and firing — these tools never evaluate anything themselves.
 
-`create_watch` is the deep boundary: beyond the repository's own
-kind/params/timeframe validation, a ``strategy_signal`` watch resolves its
-strategy up front (unknown id, unsupported timeframe, or params the
-strategy's own `Params` model rejects all fail *here*, at creation) so a
-watch that could never evaluate is refused rather than parked to error on
-every tick.
-
 Alerts are condition reports, never recommendations (ADR-0029) — the payloads
 these tools return are the stored `alert.triggered v1` facts.
 """
@@ -30,12 +23,10 @@ from market_analyser.alerts.types import (
     NOTE_MAX_LENGTH,
     PATTERN_NAMES,
     Alert,
-    StrategySignalParams,
     Watch,
     validate_watch_params,
 )
 from market_analyser.api.mcp_tools._validation import _require_non_empty_symbol
-from market_analyser.contracts.strategy import discover
 from market_analyser.data.timeframes import supported_timeframes_label, timeframe_spec
 from market_analyser.persistence.repositories.watches import (
     AlertsRepository,
@@ -50,12 +41,10 @@ MAX_ALERTS = 200
 
 CREATE_WATCH_DESCRIPTION = (
     "Create a persisted watch the sidecar's alerting scheduler evaluates on an "
-    "interval (ADR-0055). Three kinds: 'indicator_threshold' (params: "
+    "interval (ADR-0055). Two kinds: 'indicator_threshold' (params: "
     "{indicator, operator, level} with operator one of < <= > >= and indicator "
     f"one of {', '.join(sorted(INDICATOR_IDS))}), 'pattern' (params: {{pattern}} "
-    f"one of {', '.join(sorted(PATTERN_NAMES))}), and 'strategy_signal' (params: "
-    "{strategy_id, params} — fires when the strategy emits a fresh signal on "
-    "the latest closed bar). Alerts are EDGE-TRIGGERED: one alert per "
+    f"one of {', '.join(sorted(PATTERN_NAMES))}). Alerts are EDGE-TRIGGERED: one alert per "
     "false->true transition of the condition, evaluated on closed bars only. "
     "interval_seconds defaults to the timeframe's bar period. Alerts are "
     "condition facts, never buy/sell advice. Delivery: `alert.triggered v1` "
@@ -109,26 +98,6 @@ class ListAlertsResponse(BaseModel):
     returned: int
 
 
-def _validate_strategy_watch(timeframe: str, params: StrategySignalParams) -> None:
-    """Resolve the strategy and validate the watch against it — unknown ids,
-    unsupported timeframes, and bad strategy params are refused at creation
-    (a watch that can never evaluate must not be parked to fail every tick)."""
-    strategies = discover()
-    if params.strategy_id not in strategies:
-        raise ValueError(
-            f"unknown strategy_id {params.strategy_id!r}; known: {sorted(strategies)}",
-        )
-    strategy_module = strategies[params.strategy_id]
-    supported = strategy_module.META.timeframes
-    if timeframe not in supported:
-        raise ValueError(
-            f"timeframe {timeframe!r} not supported by strategy "
-            f"{params.strategy_id!r} (supported: {list(supported)})",
-        )
-    # Raises pydantic.ValidationError on violation — surfaced as a tool error.
-    strategy_module.Params(**params.params)
-
-
 def _create_watch_response(
     *,
     watches_repository: WatchesRepository,
@@ -145,9 +114,7 @@ def _create_watch_response(
     the wall clock here (the tool boundary owns provenance timestamps — the
     repository and evaluators stay clock-free)."""
     _require_non_empty_symbol(symbol)
-    params_model = validate_watch_params(kind, params)
-    if isinstance(params_model, StrategySignalParams):
-        _validate_strategy_watch(timeframe, params_model)
+    validate_watch_params(kind, params)
     effective_interval = (
         interval_seconds
         if interval_seconds is not None

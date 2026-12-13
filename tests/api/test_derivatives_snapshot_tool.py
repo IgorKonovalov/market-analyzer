@@ -40,16 +40,11 @@ from market_analyser.data.metric_series import (
 )
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
 from market_analyser.events import EventBus
-from market_analyser.persistence.annotations_repository import AnnotationsRepository
 from market_analyser.persistence.engine import (
     apply_migrations,
     make_engine,
@@ -122,43 +117,9 @@ class _UnusedProvider:
     def search_symbols(self, query: str, as_of: datetime | None = None) -> Sequence[SymbolInfo]:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, Any],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self,
-        symbol: str,
-        window: str,
-        source: str = "rss-vader",
-        as_of: datetime | None = None,
-    ) -> SentimentSample:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self, market: str, window: str = "current", as_of: datetime | None = None
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self, market: str = "crypto", as_of: datetime | None = None
-    ) -> MacroContext:
         raise NotImplementedError
 
 
@@ -411,18 +372,11 @@ def test_unregistered_symbol_surfaces_a_tool_error(store: MetricPointsRepository
 # --- (c) full-toolset registration --------------------------------------------------
 
 
-@pytest.fixture
-def annotations_repo(session_factory: sessionmaker[Session]) -> AnnotationsRepository:
-    return AnnotationsRepository(session_factory)
-
-
 def _full_server_tool_names(
-    annotations_repo: AnnotationsRepository,
     metric_points_repository: MetricPointsRepository | None,
 ) -> set[str]:
     session_manager, _asgi = create_mcp_components(
         provider=_UnusedProvider(),
-        annotations_repository=annotations_repo,
         event_bus=EventBus(),
         ui_event_buffer=UIEventBuffer(),
         metric_points_repository=metric_points_repository,
@@ -435,12 +389,10 @@ def _full_server_tool_names(
 
 
 def test_full_toolset_grows_derivatives_snapshot_with_a_store(
-    annotations_repo: AnnotationsRepository, store: MetricPointsRepository
+    store: MetricPointsRepository,
 ) -> None:
-    assert "derivatives_snapshot" in _full_server_tool_names(annotations_repo, store)
+    assert "derivatives_snapshot" in _full_server_tool_names(store)
 
 
-def test_full_toolset_omits_derivatives_snapshot_without_a_store(
-    annotations_repo: AnnotationsRepository,
-) -> None:
-    assert "derivatives_snapshot" not in _full_server_tool_names(annotations_repo, None)
+def test_full_toolset_omits_derivatives_snapshot_without_a_store() -> None:
+    assert "derivatives_snapshot" not in _full_server_tool_names(None)

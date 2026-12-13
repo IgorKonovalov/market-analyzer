@@ -42,9 +42,5 @@ export function formatWatchCondition(kind: string, params: Record<string, unknow
       return label === `enum.pattern.${pattern}` ? pattern : label
     }
   }
-  if (kind === 'strategy_signal') {
-    const strategyId = asString(params.strategy_id)
-    if (strategyId !== null) return strategyId
-  }
   return kind
 }

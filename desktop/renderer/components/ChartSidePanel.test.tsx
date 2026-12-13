@@ -78,21 +78,3 @@ it('reads the persisted expanded state on a fresh mount', () => {
   render(<ChartSidePanel symbol="BTC-USD" bars={BARS} />)
   expect(screen.getByTestId('chart-side-panel')).toHaveAttribute('data-collapsed', 'false')
 })
-
-it('prefers the live quote price for Last when present', () => {
-  window.localStorage.setItem('ma.rightPanelCollapsed', 'false')
-  render(
-    <ChartSidePanel
-      symbol="BTC-USD"
-      bars={BARS}
-      quote={{
-        symbol: 'BTC-USD',
-        price: 111.5,
-        change_pct: null,
-        currency: 'USD',
-        as_of: '2026-04-14T12:00:00+00:00',
-      }}
-    />,
-  )
-  expect(screen.getByTestId('side-panel-last')).toHaveTextContent('111.50')
-})

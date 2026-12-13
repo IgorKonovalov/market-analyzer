@@ -4,7 +4,7 @@
  * Replaces the old LAYERS checklist `<aside>` (layer control now lives in the
  * inline ChartLegend) with a collapsible, contextual symbol-details panel:
  * last price + change plus the latest bar's OHLC and volume, read from data the
- * chart already holds (the polled quote + the bars) — no new fetch, no sidecar
+ * chart already holds (the bars) — no new fetch, no sidecar
  * call. Defaults collapsed so the chart opens full-width; the collapsed state
  * persists in `localStorage['ma.rightPanelCollapsed']` (the ADR-0039 `ma.*`
  * convention). Purely presentational + renderer-owned.
@@ -14,7 +14,6 @@ import { useState } from 'react'
 import { formatInt, formatPct } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { Bar } from '../types/sidecar/bar'
-import type { QuoteResponse } from '../types/sidecar/quote-response'
 import styles from './ChartSidePanel.module.css'
 
 const STORAGE_KEY = 'ma.rightPanelCollapsed'
@@ -45,10 +44,9 @@ function num(value: number | undefined): string {
 export interface ChartSidePanelProps {
   symbol?: string
   bars: Bar[]
-  quote?: QuoteResponse | null
 }
 
-export function ChartSidePanel({ symbol, bars, quote }: ChartSidePanelProps): JSX.Element {
+export function ChartSidePanel({ symbol, bars }: ChartSidePanelProps): JSX.Element {
   const [collapsed, setCollapsed] = useState(readCollapsed)
 
   const toggle = (): void => {
@@ -78,15 +76,14 @@ export function ChartSidePanel({ symbol, bars, quote }: ChartSidePanelProps): JS
 
   const last = bars[bars.length - 1]
   const prev = bars[bars.length - 2]
-  const price = quote?.price ?? last?.close
   const changeFrac =
     last !== undefined && prev !== undefined && prev.close !== 0
       ? (last.close - prev.close) / prev.close
       : undefined
-  const asOf = quote?.as_of ?? last?.event_ts
+  const asOf = last?.event_ts
 
   const rows: Array<{ label: string; value: string; testid: string }> = [
-    { label: t('sidePanel.last'), value: num(price), testid: 'last' },
+    { label: t('sidePanel.last'), value: num(last?.close), testid: 'last' },
     {
       label: t('sidePanel.change'),
       value: changeFrac === undefined ? '—' : formatPct(changeFrac),

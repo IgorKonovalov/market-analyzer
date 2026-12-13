@@ -1,9 +1,9 @@
 """Plan 0060 phase 1 — watch boundary types.
 
-Done-when claims pinned here: `validate_watch_params` accepts each of the
-three v1 kinds and rejects unknown kinds and malformed params at the boundary
-(unknown keys, out-of-vocabulary indicator/pattern/operator values, empty
-strategy ids). The `Watch` model itself enforces timeframe canonicality and
+Done-when claims pinned here: `validate_watch_params` accepts each watch
+kind and rejects unknown kinds and malformed params at the boundary
+(unknown keys, out-of-vocabulary indicator/pattern/operator values, missing
+required fields). The `Watch` model itself enforces timeframe canonicality and
 kind↔params consistency so downstream code can trust any instance.
 """
 
@@ -20,7 +20,6 @@ from market_analyser.alerts.types import (
     PATTERN_NAMES,
     IndicatorThresholdParams,
     PatternParams,
-    StrategySignalParams,
     UnknownWatchKindError,
     Watch,
     validate_watch_params,
@@ -28,7 +27,6 @@ from market_analyser.alerts.types import (
 
 THRESHOLD_RAW: dict[str, Any] = {"indicator": "rsi", "operator": "<", "level": 30.0}
 PATTERN_RAW: dict[str, Any] = {"pattern": "hammer"}
-SIGNAL_RAW: dict[str, Any] = {"strategy_id": "rsi_stop", "params": {"period": 14}}
 
 
 class TestValidateWatchParams:
@@ -42,17 +40,6 @@ class TestValidateWatchParams:
         assert isinstance(model, PatternParams)
         assert model.pattern == "hammer"
 
-    def test_strategy_signal_params_validate_to_typed_model(self) -> None:
-        model = validate_watch_params("strategy_signal", SIGNAL_RAW)
-        assert isinstance(model, StrategySignalParams)
-        assert model.strategy_id == "rsi_stop"
-        assert model.params == {"period": 14}
-
-    def test_strategy_signal_params_default_to_empty_dict(self) -> None:
-        model = validate_watch_params("strategy_signal", {"strategy_id": "rsi_stop"})
-        assert isinstance(model, StrategySignalParams)
-        assert model.params == {}
-
     def test_unknown_kind_is_rejected(self) -> None:
         with pytest.raises(UnknownWatchKindError, match="forecast"):
             validate_watch_params("forecast", {})
@@ -63,7 +50,6 @@ class TestValidateWatchParams:
             # unknown key smuggled alongside valid ones (extra="forbid")
             ("indicator_threshold", {**THRESHOLD_RAW, "action": "buy"}),
             ("pattern", {**PATTERN_RAW, "direction": "bullish"}),
-            ("strategy_signal", {**SIGNAL_RAW, "leverage": 10}),
             # out-of-vocabulary values
             ("indicator_threshold", {**THRESHOLD_RAW, "indicator": "sharpe"}),
             ("indicator_threshold", {**THRESHOLD_RAW, "operator": "=="}),
@@ -71,7 +57,6 @@ class TestValidateWatchParams:
             # missing / empty required fields
             ("indicator_threshold", {"indicator": "rsi", "operator": "<"}),
             ("pattern", {}),
-            ("strategy_signal", {"strategy_id": ""}),
         ],
     )
     def test_malformed_params_are_rejected(self, kind: str, raw: dict[str, Any]) -> None:

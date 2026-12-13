@@ -38,12 +38,6 @@ from market_analyser.data.adapters.polymarket import PolymarketError, UnknownMar
 from market_analyser.data.errors import RateLimitedError, UpstreamUnavailableError
 from market_analyser.data.types import MarketOutcome, PredictionMarket
 from market_analyser.events import EventBus
-from market_analyser.persistence.annotations_repository import AnnotationsRepository
-from market_analyser.persistence.engine import (
-    apply_migrations,
-    make_engine,
-    make_session_factory,
-)
 from market_analyser.ui_events.buffer import UIEventBuffer
 
 _NOW = datetime(2026, 7, 11, 12, 0, tzinfo=UTC)
@@ -272,12 +266,8 @@ def test_outputs_and_descriptions_carry_no_advice_language() -> None:
 def test_tools_are_always_registered_without_a_store() -> None:
     """Keyless public reads — the tools register with no store/secret gate. A
     minimal `create_mcp_components` (no persistence) still exposes both."""
-    engine = make_engine(":memory:")
-    apply_migrations(engine)
-    session_factory = make_session_factory(engine)
     session_manager, _asgi = create_mcp_components(
         provider=cast("Any", _UnusedProvider()),
-        annotations_repository=AnnotationsRepository(session_factory),
         event_bus=EventBus(),
         ui_event_buffer=UIEventBuffer(),
     )

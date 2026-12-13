@@ -1,14 +1,11 @@
-"""Plan 0007 phase 3 done-when: MCP `show_chart` / `update_chart` /
-`highlight_pattern` tools.
+"""Plan 0007 phase 3 done-when: MCP `show_chart` / `update_chart` tools
+(plus `annotate_chart`, Plan 0097).
 
 Each tool:
 - Validates inputs at the MCP boundary (Pydantic + explicit guards) — invalid
   shape surfaces as an MCP-level error to the agent, not a 500.
 - Publishes exactly one envelope of the matching type.
 - Returns `{event_published: True, type: ..., version: 1}` to the agent.
-
-`highlight_pattern` additionally persists a row to the annotations table so
-re-opening Electron after a session still shows the marker.
 
 These tests reuse Plan 0006's `_mcp_session` pattern: real uvicorn on an
 ephemeral port + MCP `streamable_http_client` + `ClientSession`. That way the
@@ -40,18 +37,13 @@ from market_analyser.api.app import create_app
 from market_analyser.api.mcp_secret import load_or_generate_mcp_secret
 from market_analyser.data.types import (
     Bar,
-    MacroContext,
     MarketSentimentSample,
-    NewsItem,
     Quote,
-    ScreenerRow,
-    SentimentSample,
     SymbolInfo,
 )
 from market_analyser.events import (
     ChartAnnotationsPayloadV1,
     ChartDivergencesPayloadV1,
-    ChartHighlightPayloadV1,
     ChartShowPayloadV1,
     ChartTrendlinesPayloadV1,
     ChartUpdatePayloadV1,
@@ -92,39 +84,9 @@ class _FakeProvider:
     def search_symbols(self, query: str, as_of: datetime | None = None) -> Sequence[SymbolInfo]:
         raise NotImplementedError
 
-    def get_screener(
-        self,
-        filters: dict[str, str | float | None],
-        market: str = "america",
-        exchange: str | None = None,
-        limit: int = 50,
-        as_of: datetime | None = None,
-    ) -> Sequence[ScreenerRow]:
-        raise NotImplementedError
-
-    def get_sentiment(
-        self, symbol: str, window: str, source: str = "rss-vader", as_of: datetime | None = None
-    ) -> SentimentSample:
-        raise NotImplementedError
-
     def get_market_sentiment(
         self, market: str, window: str = "current", as_of: datetime | None = None
     ) -> MarketSentimentSample:
-        raise NotImplementedError
-
-    def get_macro_context(
-        self, market: str = "crypto", as_of: datetime | None = None
-    ) -> MacroContext:
-        raise NotImplementedError
-
-    def get_news(
-        self,
-        symbol: str | None = None,
-        window: str = "24h",
-        limit: int = 50,
-        with_sentiment: bool = False,
-        as_of: datetime | None = None,
-    ) -> Sequence[NewsItem]:
         raise NotImplementedError
 
 
@@ -441,70 +403,6 @@ def test_update_chart_carries_supplied_range(
 
 
 # --------------------------------------------------------------------------- #
-# highlight_pattern                                                           #
-# --------------------------------------------------------------------------- #
-
-
-def test_highlight_pattern_publishes_event_and_persists_annotation(
-    live_server: str,
-    mcp_secret: str,
-    event_bus: EventBus,
-    annotations_repo: AnnotationsRepository,
-) -> None:
-    """`highlight_pattern` does BOTH: publishes one `chart.highlight v1`
-    envelope AND inserts an annotations row visible via
-    `AnnotationsRepository.list_for(...)`."""
-    sub = event_bus.subscribe()
-
-    async def _run() -> dict[str, object]:
-        async with _mcp_session(live_server, mcp_secret) as session:
-            result = await session.call_tool(
-                "highlight_pattern",
-                {
-                    "symbol": "AAPL",
-                    "timeframe": "1d",
-                    "event_ts": "2026-05-15T00:00:00+00:00",
-                    "kind": "bullish_marker",
-                    "label": "hammer at support",
-                },
-            )
-            assert not result.isError, f"highlight_pattern errored: {result.content}"
-            assert result.structuredContent is not None
-            return dict(result.structuredContent)
-
-    ack = asyncio.run(_run())
-    assert ack == {
-        "event_published": True,
-        "type": "chart.highlight",
-        "version": ChartHighlightPayloadV1.VERSION,
-    }
-
-    # Live event published.
-    queued = _drain_queue(sub)
-    assert len(queued) == 1
-    env = queued[0]
-    assert env.type == "chart.highlight"
-    assert env.payload["symbol"] == "AAPL"
-    assert env.payload["timeframe"] == "1d"
-    assert len(env.payload["markers"]) == 1
-    marker = env.payload["markers"][0]
-    assert marker["kind"] == "bullish_marker"
-    assert marker["label"] == "hammer at support"
-    assert marker["event_ts"].startswith("2026-05-15")
-
-    # Annotation persisted.
-    listed = annotations_repo.list_for(
-        symbol="AAPL",
-        timeframe="1d",
-        start=datetime(2026, 5, 1, tzinfo=UTC),
-        end=datetime(2026, 5, 31, tzinfo=UTC),
-    )
-    assert len(listed) == 1
-    assert listed[0].kind == "bullish_marker"
-    assert listed[0].label == "hammer at support"
-
-
-# --------------------------------------------------------------------------- #
 # Input validation — each invalid input must surface as an MCP error          #
 # --------------------------------------------------------------------------- #
 
@@ -589,25 +487,6 @@ def test_highlight_pattern_publishes_event_and_persists_annotation(
                 "symbol": "AAPL",
                 "timeframe": "1d",
                 "overlays": [{"kind": "unknown"}],
-            },
-        ),
-        # highlight_pattern rejections
-        (
-            "highlight_pattern",
-            {
-                "symbol": "AAPL",
-                "timeframe": "5m",
-                "event_ts": "2026-05-15T00:00:00+00:00",
-                "kind": "bullish_marker",
-            },
-        ),
-        (
-            "highlight_pattern",
-            {
-                "symbol": "",
-                "timeframe": "1d",
-                "event_ts": "2026-05-15T00:00:00+00:00",
-                "kind": "bullish_marker",
             },
         ),
         # annotate_chart rejections (Plan 0097 ph1)
@@ -723,7 +602,7 @@ def test_get_ohlcv_still_reachable_after_show_tools_landed(
 
 
 # --------------------------------------------------------------------------- #
-# Plan 0049 ph2: extended chart.highlight Marker schema (ADR-0045)            #
+# Plan 0049 ph2: extended Marker schema (ADR-0045)                            #
 # Pure-pydantic round-trips — no live server needed.                          #
 # --------------------------------------------------------------------------- #
 
@@ -735,17 +614,16 @@ def _wire(marker: Marker) -> dict[str, object]:
 
 
 def test_marker_neutral_pattern_without_span_round_trips() -> None:
-    """A neutral, named, point pattern (a doji) round-trips on `chart.highlight v1`
-    without a validation error and keeps a clean wire (no null span keys)."""
+    """A neutral, named, point pattern (a doji) round-trips without a
+    validation error and keeps a clean wire (no null span keys)."""
     marker = Marker(
         event_ts=datetime(2026, 5, 15, tzinfo=UTC),
         kind="neutral_marker",
         pattern="doji",
         strength=0.9,
     )
-    payload = ChartHighlightPayloadV1(symbol="AAPL", timeframe="1d", markers=[marker])
-    reparsed = ChartHighlightPayloadV1.model_validate(payload.model_dump())
-    assert reparsed.markers[0] == marker
+    reparsed = Marker.model_validate(marker.model_dump())
+    assert reparsed == marker
     wire = _wire(marker)
     assert wire == {
         "event_ts": "2026-05-15T00:00:00Z",

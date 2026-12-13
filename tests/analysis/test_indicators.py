@@ -8,7 +8,8 @@ Strategy of the suite:
   the implementation) on the committed 120-bar fixture, and against closed-form
   limit values on degenerate fixtures (a constant series, a strict uptrend) where
   the right answer is provable by hand. RSI is additionally asserted byte-equal
-  to ``strategies/rsi._wilder_rsi`` (the contract pin).
+  to ``_wilder_rsi`` below, the reference Wilder RSI carried over from the
+  removed ``strategies/rsi`` module (the contract pin).
 * **Anti-lookahead** (the load-bearing test) — for every indicator, truncating the
   series to ``bars[0..=k]`` leaves every value at ``i <= k`` unchanged.
 * **Undefined prefix + length** — each series is the input length with a leading
@@ -29,7 +30,6 @@ import pytest
 
 from market_analyser.analysis import indicators as ind
 from market_analyser.data.types import Bar
-from market_analyser.strategies.rsi import _wilder_rsi
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "ohlcv_120.json"
 _TOL = 1e-9
@@ -97,6 +97,48 @@ N = len(BARS)
 # --------------------------------------------------------------------------- #
 
 
+def _wilder_rsi(closes: Sequence[float], period: int) -> list[float | None]:
+    """Reference Wilder RSI, carried verbatim from the removed `strategies/rsi`
+    module so the contract pin survives it. The first `period` changes are
+    simple-averaged for the seed; later bars use
+    `avg = (avg_prev * (period - 1) + value) / period`."""
+
+    n = len(closes)
+    rsi: list[float | None] = [None] * n
+    if n <= period:
+        return rsi
+
+    gains_sum = 0.0
+    losses_sum = 0.0
+    for i in range(1, period + 1):
+        change = closes[i] - closes[i - 1]
+        if change >= 0:
+            gains_sum += change
+        else:
+            losses_sum += -change
+
+    avg_gain = gains_sum / period
+    avg_loss = losses_sum / period
+    rsi[period] = _rsi_from(avg_gain, avg_loss)
+
+    for i in range(period + 1, n):
+        change = closes[i] - closes[i - 1]
+        gain = change if change > 0 else 0.0
+        loss = -change if change < 0 else 0.0
+        avg_gain = (avg_gain * (period - 1) + gain) / period
+        avg_loss = (avg_loss * (period - 1) + loss) / period
+        rsi[i] = _rsi_from(avg_gain, avg_loss)
+
+    return rsi
+
+
+def _rsi_from(avg_gain: float, avg_loss: float) -> float:
+    if avg_loss == 0.0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return 100.0 - 100.0 / (1.0 + rs)
+
+
 def _ref_ema(values: Sequence[float | None], period: int) -> list[float | None]:
     out: list[float | None] = [None] * len(values)
     first = next((j for j, v in enumerate(values) if v is not None), None)
@@ -159,9 +201,9 @@ def test_ema_matches_independent_reference() -> None:
         assert abs(series[i] - ref[i]) < _TOL  # type: ignore[operator]
 
 
-def test_rsi_matches_strategy_wilder() -> None:
+def test_rsi_matches_reference_wilder() -> None:
     """Contract pin (ADR-0023 / plan risk note): the analysis RSI is byte-for-byte
-    the strategy module's Wilder RSI on the same closes."""
+    the reference Wilder RSI on the same closes."""
 
     assert ind.rsi(CLOSES, 14) == _wilder_rsi(CLOSES, 14)
 
