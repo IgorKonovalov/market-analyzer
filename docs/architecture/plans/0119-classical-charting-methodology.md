@@ -2,7 +2,7 @@
 
 > **Status:** draft
 > **Created:** 2026-12-13
-> **Owner skill(s):** skill-creator (phases 0–2, 8 — in the private skills repo), human (phase 3), architect (phase 4), dev (phases 5–7)
+> **Owner skill(s):** dev (phase 0 acquisition tooling, phases 5–7), skill-creator (phases 1, 2, 8 — skill references in the private skills repo), human (phase 3), architect (phase 4)
 > **Depends on:** [0118 — prune](done/0118-lean-refocus-prune.md) (positions store, `position_risk`, `chart-analyst` skill shell, clean chart).
 > **Related ADRs:** [0023](../adrs/0023-technical-analysis-surface.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0045](../adrs/0045-candlestick-pattern-span-delivery.md), [0048](../adrs/0048-classical-chart-pattern-detection.md), [0084](../adrs/0084-market-structure-as-distinct-trend-read.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), [0109](../adrs/0109-lean-refocus-crypto-chart-analysis.md). New **ADR-0110 — Checklist trade plan replaces fused conviction** (phase 4).
 > **Research basis:** [research/2026-12-lean-refocus-best-practices.md](../research/2026-12-lean-refocus-best-practices.md) §2, §3.
@@ -73,8 +73,8 @@ Phases 0–3 build and review the knowledge base in `~/Work/LLM_Skills/projects/
 
 ### Phase 0 — Acquisition: captions, stills, manifest — ½ day + unattended run
 
-- **Owner skill:** skill-creator
-- **What:** a resumable fetcher that, per video, pulls English auto-captions and a 720p video-only stream, extracts timestamped stills of the chart being drawn on, tiles them into contact sheets, then deletes the video. A manifest records every playlist item's terminal state.
+- **Owner skill:** dev
+- **What:** a resumable fetcher (tooling, not a skill change; it lives beside the knowledge base in the private repo because its source list is private) that, per video, pulls English auto-captions and a 720p video-only stream, extracts timestamped stills of the chart being drawn on, tiles them into contact sheets, then deletes the video. A manifest records every playlist item's terminal state.
 - **Files touched (private repo):** `knowledge/sources.yaml`, `knowledge/fetch.py`, `knowledge/manifest.jsonl`, `knowledge/.gitignore` (`raw/`, `stills/`, `video/`).
 - **Stills rule:** sample at 1 fps; keep the last frame before each scene change (the finished drawing) and the final frame; drop near-duplicates by perceptual hash; label each still with its timestamp so it aligns with the caption line. Tile at most 9 stills per contact sheet.
 - **Disk:** measured 2026-12-13: 720p H.264 screen recordings run ~2.4 MB/min (~6 GB for all ~41 h if kept); `/home` had 105 GB free. Streaming download → extract → delete keeps peak use under 1 GB.
@@ -167,6 +167,7 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 ## Amendments
 
 - 2026-12-13: knowledge base moved ahead of the ADR and the dev phases (detector rules and thresholds now come from reviewed cards); acquisition adds video stills of the chart being drawn on; short and wisdom lessons are the foundation and walkthroughs confirmation only; `parameters.md` and `conflicts.md` added; stop buffer and missing-video handling specified; review count aligned to ~20 checklist-driving cards; the separate candlestick-catalog file dropped (the cards are the catalog).
+- 2026-12-13: phase 0 (acquisition tooling and run) moved from skill-creator to dev; skill-creator only edits skills (phases 1, 2, 8 write the `chart-analyst` references and `SKILL.md`).
 
 ## Implementation log
 
@@ -174,7 +175,7 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 
 | phase | owner | state | commit |
 |---|---|---|---|
-| 0: Acquisition: captions, stills, manifest | skill-creator | not started |  |
+| 0: Acquisition: captions, stills, manifest | dev | not started |  |
 | 1: Foundation cards | skill-creator | not started |  |
 | 2: Confirmation pass | skill-creator | not started |  |
 | 3: Human review | human | not started |  |
