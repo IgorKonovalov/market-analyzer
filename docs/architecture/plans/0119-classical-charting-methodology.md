@@ -1,25 +1,27 @@
-# 0119 — Lean refocus, part 2: classical-charting methodology (detectors, trade plan, knowledge base)
+# 0119 — Lean refocus, part 2: classical-charting methodology (knowledge base, detectors, trade plan)
 
 > **Status:** draft
 > **Created:** 2026-12-13
-> **Owner skill(s):** architect (phase 0), dev (phases 1–3), skill-creator (phases 4, 6 — in the private skills repo), human (phase 5 review)
+> **Owner skill(s):** skill-creator (phases 0–2, 8 — in the private skills repo), human (phase 3), architect (phase 4), dev (phases 5–7)
 > **Depends on:** [0118 — prune](done/0118-lean-refocus-prune.md) (positions store, `position_risk`, `chart-analyst` skill shell, clean chart).
-> **Related ADRs:** [0023](../adrs/0023-technical-analysis-surface.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0045](../adrs/0045-candlestick-pattern-span-delivery.md), [0048](../adrs/0048-classical-chart-pattern-detection.md), [0084](../adrs/0084-market-structure-as-distinct-trend-read.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), ADR-0109 (from 0118). New **ADR-0110 — Checklist trade plan replaces fused conviction** (phase 0).
+> **Related ADRs:** [0023](../adrs/0023-technical-analysis-surface.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0045](../adrs/0045-candlestick-pattern-span-delivery.md), [0048](../adrs/0048-classical-chart-pattern-detection.md), [0084](../adrs/0084-market-structure-as-distinct-trend-read.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), [0109](../adrs/0109-lean-refocus-crypto-chart-analysis.md). New **ADR-0110 — Checklist trade plan replaces fused conviction** (phase 4).
 > **Research basis:** [research/2026-12-lean-refocus-best-practices.md](../research/2026-12-lean-refocus-best-practices.md) §2, §3.
 
 ## TL;DR
 
-The owner wants the agent to analyse charts and frame trades **the way a specific classical-charting curriculum teaches it** — the curriculum itself — three video series: a ~500-lesson daily-education series (~30 h), a short trading-wisdom lesson series, and four long-form market walkthroughs, ~527 videos in all — is referenced only from the private skills repository, never from here. The brief is **all** of its available teaching, not a sample. Its method is a discretionary checklist: trend first; a diagonal break only *alerts*, the horizontal or lower-high break *confirms*; confirmation by close, N closes, percent filter or volume; the stop is where the thesis is invalidated at a key horizontal level, never a money stop; targets from the measured move and overhead structure, with polarity; minimum 3:1 reward to risk; higher timeframe sets bias, lower timeframe gives the entry; most reversal patterns fail, so ride trends.
+The owner wants the agent to analyse charts and frame trades **the way a specific classical-charting curriculum teaches it**. The curriculum is three video series, referenced only from the private skills repository, never from here: a daily-education series of short lessons (3–6 min each, ~32 h), a trading-wisdom lesson series (~5 h), and long-form market walkthroughs (~5 h); ~41 h in all, measured 2026-12-13. The brief is **all** of it, not a sample: every lesson's captions **and** stills of the chart as the presenter draws on it.
 
-That shape is exactly what an agent can execute and exactly what the deleted fusion engine was not. This plan adds the **deterministic detectors** the method needs, a **`trade_plan` tool that is the checklist itself** (each item pass / fail / n.a. with the measured fact, no conviction scalar), **~25 more candlestick patterns**, and a **knowledge base of concept cards** distilled from the curriculum into the `chart-analyst` skill's references.
+The **short lessons and the wisdom lessons are the foundation**: they define the rules. The **long-form walkthroughs are confirmation**: they show the rules applied, and each card records whether the walkthroughs confirm it, add nuance or contradict it. The method is a discretionary checklist: trend first; a diagonal break only *alerts*, the horizontal or lower-high break *confirms*; confirmation by close, N closes, percent filter or volume; the stop sits where the thesis is invalidated at a key horizontal level, never a money stop; targets from the measured move and overhead structure, with polarity; a minimum reward to risk; higher timeframe sets bias, lower timeframe gives the entry; most reversal patterns fail, so ride trends.
+
+**The knowledge base comes first.** The detectors' rules, their numeric defaults and their golden-test geometry are taken from reviewed cards, not guessed. Then this plan adds the **deterministic detectors** the method needs, a **`trade_plan` tool that is the checklist itself** (each item pass / fail / n.a. with the measured fact, no conviction scalar), and the candlestick patterns the cards define.
 
 ## Problem
 
-After 0118 the agent has facts (levels, structure, patterns, derivatives context) and risk arithmetic, but no **method** for turning them into a trade frame. Left to itself it will narrate every pattern as a signal, pick stops by distance rather than by where the thesis breaks, and hedge with probabilities. The owner already follows a specific classical-charting method and wants the agent to apply *that* method, consistently, the same way every time: trend first, confirmation before action, invalidation-based stops, measured targets, a minimum reward-to-risk, and a bias that most reversals fail. Two things are missing: the deterministic measurements the method needs (confirmation state, two-level filter, retest outcome, measured move, stage), and the method itself written down where the skill can load it.
+After 0118 the agent has facts (levels, structure, patterns, derivatives context) and risk arithmetic, but no **method** for turning them into a trade frame. Left to itself it will narrate every pattern as a signal, pick stops by distance rather than by where the thesis breaks, and hedge with probabilities. The owner already follows a specific classical-charting method and wants the agent to apply *that* method, the same way every time. Three things are missing: the method written down where the skill can load it; the deterministic measurements it needs (confirmation state, two-level filter, retest outcome, measured move, stage); and the checklist that joins them. Much of the curriculum lives on the chart rather than in the narration, so captions alone under-read it.
 
 ## Target shape after 0119
 
-### MCP tools (27 → 28)
+### MCP tools (one new: `trade_plan`)
 
 | Tool | Change |
 |---|---|
@@ -31,16 +33,18 @@ After 0118 the agent has facts (levels, structure, patterns, derivatives context
 
 ### The checklist (`TradePlan`)
 
+Numeric thresholds come from `parameters.md` (phase 1, reviewed in phase 3). The values in brackets are **provisional**, from a 2026-12-13 caption sample; dev uses the reviewed value.
+
 | # | Item | Measured by | Pass rule |
 |---|---|---|---|
 | 1 | Higher-timeframe bias agrees with the side | `multi_timeframe_analysis` | HTF trend and stage not opposed |
-| 2 | Thesis names a key horizontal level | `detect_levels` + polarity | level has ≥ 2 prior tests or a polarity flip |
-| 3 | Confirmation | `confirmation.py` | at least one of: close beyond, N closes (default 2), % filter (default 3%), breakout volume ≥ 1.5× 20-bar mean — the plan reports which |
+| 2 | Thesis names a key horizontal level | `detect_levels` + polarity | level has ≥ N prior tests [2] or a polarity flip |
+| 3 | Confirmation | `confirmation.py` | at least one of: close beyond, N closes [2], % filter [3%], breakout volume ≥ k× 20-bar mean [1.5] — the plan reports which |
 | 4 | Two-level filter (if entry follows a trendline break) | `two_level_filter.py` | horizontal / lower-high (higher-low) break happened, not just the diagonal |
 | 5 | Retest status | `retest.py` | throwback / pullback held, or n.a. if no retest yet |
-| 6 | Stop = invalidation | `position_risk` | stop sits beyond the key level with the configured buffer; not a money stop |
+| 6 | Stop = invalidation | `position_risk` | stop sits beyond the key level by the stop buffer [from `parameters.md`; no provisional value]; not a money stop |
 | 7 | Target from measured move or structure | `measured_move.py`, `detect_levels` | at least one target with an obstacle check |
-| 8 | Reward to risk ≥ 3 at the first target | arithmetic | hard gate for `verdict="plan"`; 2–3 → `"watch"`; < 2 → `"no_trade"` |
+| 8 | Reward to risk at the first target | arithmetic | ≥ gate [3] → `verdict="plan"`; watch band [2–3) → `"watch"`; below → `"no_trade"` |
 | 9 | Context risk | `derivatives_snapshot` | funding percentile not extreme against the side; OI not stacking with price into the entry |
 | 10 | Candlestick context | `patterns.py` | no fresh opposing reversal candle at the level |
 
@@ -54,83 +58,115 @@ Verdict is one of `plan` / `watch` / `no_trade` and is **derived from items 1, 3
 | `two_level_filter.py` | State machine: trendline break → `armed`; horizontal or lower-high / higher-low break → `confirmed`; price back inside → `failed`. Over confirmed pivots only. |
 | `retest.py` | Throwback (bullish retest from above) and pullback (bearish retest from below) of a broken level; outcome `held` / `failed` / `pending`. Records polarity flips on `Level`. |
 | `measured_move.py` | Pattern height projected from the breakout for rectangles, flags, triangles, head-and-shoulders, double tops/bottoms; obstacle = first clustered level inside the projection. |
-| `stages.py` | Stage 1–4 from the slope and position of the 30-period MA on 1w (150 on 1d). |
+| `stages.py` | Stage 1–4 from the slope and position of the stage MA [30-period on 1w, 150 on 1d]. |
 | `bars.py` | Inside bar, double-inside break, outside bar, narrow-range bar, high-and-tight and equilibrium-tightening consolidation. |
 | `squeeze.py` | Bollinger band-width percentile; squeeze on / off. |
 | `indicators.py` (+) | RSI failure swing, golden / death cross, first test of a MA since a cross. |
-| `patterns.py` (+) | Pinbar, high-wave, hikkake, tweezer top / bottom, belt hold, abandoned baby, three inside up / down, inverted hammer, shooting star, dragonfly / gravestone doji, spinning top, long-legged doji, rising / falling three methods, star. |
+| `patterns.py` (+) | The candlestick patterns the cards define. Expected: pinbar, high-wave, hikkake, tweezer top / bottom, belt hold, abandoned baby, three inside up / down, inverted hammer, shooting star, dragonfly / gravestone doji, spinning top, long-legged doji, rising / falling three methods, star; the cards are the authority, this list is not. |
 | `advisor/checklist.py` | `TradePlan`, `PlanCheck`, verdict rule. |
 
-All trailing (no lookahead), pure functions over `Sequence[Bar]`, deterministic. Pivots are confirmed pivots timestamped at the confirmation bar (research §2).
+All trailing (no lookahead), pure functions over `Sequence[Bar]`, deterministic. Pivots are confirmed pivots timestamped at the confirmation bar (research §2). Module and rule names stay generic; no source names enter this repository.
 
 ## Phases
 
-### Phase 0 — ADR-0110 — ½ day
+Phases 0–3 build and review the knowledge base in `~/Work/LLM_Skills/projects/market-analyzer/` (private); nothing from them is committed here except their Implementation log rows. Phases 4–7 consume it. Estimates are guesses until phase 0 measures throughput.
 
-- **Owner skill:** architect
-- **ADR-0110 — Checklist trade plan replaces fused conviction.** Records: the checklist replaces the ADR-0068/0071/0075 conviction pipeline (already deleted by 0118); the verdict derivation rule (items 1, 3, 6, 7, 8 only; `plan` / `watch` / `no_trade`); no probabilities or conviction scalars are emitted, and if one ever is it must be logged and Brier-scored (research §2); the R:R ≥ 3 gate and its `watch` band; ADR-0029's advisory label still applies to `trade_plan` and `position_risk`.
-- Done when: ADR-0110 committed as `proposed`; the checklist table in this plan and the ADR agree item for item.
-
-### Phase 1 — Detectors — 2–3 days
-
-- **Owner skill:** dev
-- Implement the `analysis/` modules above with unit tests built from worked examples the curriculum uses (the fixtures are synthetic bars reproducing each example's geometry; no source material is committed).
-- Done when: each detector has a golden test; `analyze_symbol` on BTC 1d warm returns in < 1 s.
-
-### Phase 2 — Candlestick catalog — 1 day
-
-- **Owner skill:** dev
-- Extend `patterns.py` with the ~25 additional patterns; each with the context rule the curriculum attaches (e.g. an inverted hammer after a decline is a *bearish-leaning* signal until confirmed; a hanging man needs a bearish confirmation close).
-- Done when: catalog tests; the code's docstrings carry the context rule per pattern so phase 4 can generate `candlestick-catalog.md` from them.
-
-### Phase 3 — `trade_plan` and `position_risk.plan_checks` — 1–2 days
-
-- **Owner skill:** dev
-- `advisor/checklist.py` + MCP tool; `position_risk` gains `plan_checks`; both publish chart annotations (key level, invalidation, stop, targets, measured-move projection).
-- Implements ADR-0110 (phase 0) exactly; the ADR flips to `accepted` at close.
-- Done when: `trade_plan("BTC-USD","1d","long")` returns in < 2 s warm with every check populated; a `no_trade` fixture (R:R 1.4) and a `plan` fixture (R:R 3.2, confirmed, HTF agrees) pass.
-
-### Phase 4 — Knowledge base: extraction and concept cards — 2 days
+### Phase 0 — Acquisition: captions, stills, manifest — ½ day + unattended run
 
 - **Owner skill:** skill-creator
-- Lives entirely in `~/Work/LLM_Skills/projects/market-analyzer/` (private). Nothing from this phase is committed here.
+- **What:** a resumable fetcher that, per video, pulls English auto-captions and a 720p video-only stream, extracts timestamped stills of the chart being drawn on, tiles them into contact sheets, then deletes the video. A manifest records every playlist item's terminal state.
+- **Files touched (private repo):** `knowledge/sources.yaml`, `knowledge/fetch.py`, `knowledge/manifest.jsonl`, `knowledge/.gitignore` (`raw/`, `stills/`, `video/`).
+- **Stills rule:** sample at 1 fps; keep the last frame before each scene change (the finished drawing) and the final frame; drop near-duplicates by perceptual hash; label each still with its timestamp so it aligns with the caption line. Tile at most 9 stills per contact sheet.
+- **Disk:** measured 2026-12-13: 720p H.264 screen recordings run ~2.4 MB/min (~6 GB for all ~41 h if kept); `/home` had 105 GB free. Streaming download → extract → delete keeps peak use under 1 GB.
+- **Done when:** every playlist item has one manifest row in state `ok`, `no_captions` or `unavailable` (with the yt-dlp error); every `ok` and `no_captions` item has its contact sheets; a re-run fetches nothing new; no video file remains on disk.
 
-- `knowledge/sources.yaml` — the curriculum's playlist URLs and metadata. `knowledge/fetch_transcripts.py` — pulls auto-captions only (no video) for every item with a polite delay and writes one cleaned text file per lesson (title, id, duration, URL header). `knowledge/raw/` is gitignored even there (size); cards are committed.
-- Transcripts for **every** video in all three series (~527); none skipped. Distillation, theme by theme (candlesticks; chart patterns; confirmation and levels; trend, MAs and stages; volume; oscillators and divergence; accumulation / distribution; the trading-wisdom lessons; the long-form walkthroughs), into **concept cards** under `skills/chart-analyst/references/cards/<slug>.md`: definition, identification rules, confirmation, stop placement, target rule, failure mode, one example, source lesson ids. Target ~60–80 cards, 15–25k words; every lesson maps to at least one card (a `coverage.md` index lists lesson → card so nothing is silently dropped).
-- `references/process.md`: the top-down workflow (trend → level → confirmation → stop → target → R:R → size) and one worked example reconstructed from a long-form walkthrough.
-- `references/tool-map.md`: which card is backed by which detector / tool field, and which cards are agent-judgment only (accumulation / distribution phases, pattern morphing, "does this level matter").
-- `references/chart-map.md`: which card concepts are drawable and how (`annotate_chart` kinds: level, trendline, pattern envelope, measured-move projection, stage label), so every analysis the method produces can be shown on the live chart, not only narrated.
-- `candlestick-catalog.md` generated from the phase 2 docstrings.
-- Done when: cards, `process.md`, `tool-map.md`, `chart-map.md` and `coverage.md` exist; every lesson appears in `coverage.md`; every card names its source lesson ids; every numeric rule is tagged `verified` or `unverified` for phase 5.
+### Phase 1 — Foundation cards: short lessons and wisdom lessons — 4–5 days
 
-### Phase 5 — Knowledge base: human review — 1 day
+- **Owner skill:** skill-creator
+- **What:** distil every short lesson and every wisdom lesson, read as captions **plus** contact sheets, theme by theme, into concept cards. These two series are the **foundation**: only they define a rule.
+- **Files touched (private repo):** `skills/chart-analyst/references/cards/<slug>.md`, `references/coverage.md`, `references/parameters.md`, `references/conflicts.md`.
+- **Themes:** candlesticks; chart patterns; confirmation and levels; trend, MAs and stages; volume; oscillators and divergence; accumulation / distribution; trading wisdom (risk, psychology, process).
+- **Card shape:** definition, identification rules, confirmation, stop placement, target rule, failure mode and base rate, one example (with the still it came from, by lesson id and timestamp), source lesson ids. Every numeric rule is tagged `verified` (read off the chart or stated unambiguously), `unverified` (captions only, may be garbled) or `qualitative`.
+- **`parameters.md`:** one row per numeric threshold the checklist and detectors use (prior tests for a key level, N closes, % filter, volume ratio, stop buffer, R:R gate and watch band, stage MA periods, squeeze percentile, pattern tolerances), each with value, card, source lesson ids and tag. This is the hand-off to dev.
+- **Rules:** a lesson that appears in both series maps to the same cards and is listed under both; two foundation lessons that disagree go to `conflicts.md` with both lesson ids, and the card states both. `no_captions` lessons are read from their stills and marked so in `coverage.md`.
+- **Done when:** every foundation lesson in the manifest appears in `coverage.md` mapped to at least one card (or `unavailable`); every card names its source lesson ids; every numeric rule carries a tag; `parameters.md` has a row for every bracketed value in this plan's checklist and module tables.
+
+### Phase 2 — Confirmation pass: long-form walkthroughs — 1 day
+
+- **Owner skill:** skill-creator
+- **What:** read the walkthroughs (captions plus contact sheets) against the foundation cards. Walkthroughs **confirm**; they never introduce or overwrite a rule.
+- **Files touched (private repo):** cards (a `## In the walkthroughs` section), `references/conflicts.md`, `references/coverage.md`, `references/process.md`, `references/tool-map.md`, `references/chart-map.md`.
+- **Per card:** `confirms` / `nuances` / `contradicts` / `not shown`, each with walkthrough id and timestamp. A contradiction goes to `conflicts.md`; the card's rule is unchanged until phase 3. Something only the walkthroughs show becomes a `walkthrough-only` note, `qualitative`, never a rule.
+- **Also:** `process.md`, the top-down workflow (trend → level → confirmation → stop → target → R:R → size) with one worked example reconstructed from a walkthrough; `tool-map.md`, which card is backed by which detector or tool field and which stay agent judgment (accumulation / distribution phases, pattern morphing, "does this level matter"); `chart-map.md`, which concepts are drawable and how (`annotate_chart` kinds: level, trendline, pattern envelope, measured-move projection, stage label).
+- **Done when:** every walkthrough is in `coverage.md`; every card has its walkthrough verdict; every `contradicts` has a `conflicts.md` entry.
+
+### Phase 3 — Human review — 1 day
 
 - **Owner skill:** human
-- Review the ~15 highest-leverage cards against the videos for every numeric rule (auto-captions garble numbers); flip `unverified` → `verified` or correct the rule; cards whose rule cannot be verified from the material stay `qualitative`.
-- Done when: no `unverified` tag remains on the checklist-driving cards (the ~20 that back `trade_plan` items).
+- **What:** review `parameters.md`, `conflicts.md` and the ~20 checklist-driving cards (those `tool-map.md` links to a `trade_plan` item) against the stills and, where needed, the video.
+- **Done when:** no `parameters.md` row and no checklist-driving card carries `unverified` (each is `verified`, corrected, or `qualitative` with the owner's chosen default); every `conflicts.md` entry has a resolution.
 
-### Phase 6 — Skill wiring — ½ day
+### Phase 4 — ADR-0110 — ½ day
+
+- **Owner skill:** architect
+- **What:** ADR-0110 — Checklist trade plan replaces fused conviction. Records: the checklist replaces the ADR-0068/0071/0075 conviction pipeline (deleted by 0118); the verdict rule (items 1, 3, 6, 7, 8 only; `plan` / `watch` / `no_trade`); the R:R gate and watch band at their reviewed values; no probabilities or conviction scalars, and if one ever is emitted it must be logged and Brier-scored (research §2); ADR-0029's advisory label on `trade_plan` and `position_risk`. Thresholds are cited as "the reference curriculum", never by name.
+- **Files touched:** `docs/architecture/adrs/0110-checklist-trade-plan.md`, `docs/architecture/adrs/README.md`, this plan (bracketed values replaced by reviewed ones).
+- **Done when:** ADR-0110 committed as `proposed`; its checklist and this plan's agree item for item; no bracketed provisional value remains in this plan.
+
+### Phase 5 — Detectors — 2–3 days
+
+- **Owner skill:** dev
+- **What:** the `analysis/` modules above, defaults from the reviewed `parameters.md`, golden tests on synthetic bars that reproduce a card's example geometry (no source material, still or name is committed).
+- **Files touched:** `src/market_analyser/analysis/{confirmation,two_level_filter,retest,measured_move,stages,bars,squeeze,indicators}.py`, `tests/analysis/`.
+- **Done when:** each detector has a golden test on a synthetic fixture reproducing one card example, named by geometry (e.g. `rectangle_breakout_measured_move`); `analyze_symbol` on BTC 1d warm returns in < 1 s; gate green.
+
+### Phase 6 — Candlestick catalog — 1 day
+
+- **Owner skill:** dev
+- **What:** extend `patterns.py` with every candlestick pattern the cards define, each with the card's context rule (e.g. a hanging man needs a bearish confirmation close) in its docstring.
+- **Files touched:** `src/market_analyser/analysis/patterns.py`, `tests/analysis/test_patterns.py`.
+- **Done when:** one detection test per pattern; every candlestick card in `tool-map.md` points at a pattern id that exists; gate green.
+
+### Phase 7 — `trade_plan` and `position_risk.plan_checks` — 1–2 days
+
+- **Owner skill:** dev
+- **What:** `advisor/checklist.py` and the `trade_plan` MCP tool; `position_risk` gains `plan_checks`; both publish chart annotations (key level, invalidation, stop, targets, measured-move projection). Implements ADR-0110 exactly; it flips to `accepted` at close.
+- **Files touched:** `src/market_analyser/advisor/checklist.py`, `src/market_analyser/api/mcp_tools/trade_plan.py`, `src/market_analyser/api/mcp_tools/position_risk.py`, `tests/advisor/`.
+- **Done when:** `trade_plan("BTC-USD","1d","long")` returns in < 2 s warm with all ten checks populated; a `no_trade` fixture (R:R 1.4) and a `plan` fixture (R:R 3.2, confirmed, HTF agrees) pass, adjusted only if phase 3 moved the gate; gate green.
+
+### Phase 8 — Skill wiring — ½ day
 
 - **Owner skill:** skill-creator
-- `chart-analyst/SKILL.md`: triggers on crypto symbols and chart / position / risk / alert vocabulary; requires every call to name the thesis and the invalidation; forbids probabilities and conviction numbers; loads cards on demand.
-- Done when: the skill answers "analyse BTC 1d and the risk on my long from 84k at 2×" with one `analyze_symbol`, one `position_risk`, one `trade_plan`, no file artifacts, in under 30 s wall time.
-
-- Also done when: a fresh session routes the three sample asks from 0118 phase 8 and produces a `trade_plan` with all ten checks on the first attempt. The close itself (Mode 4 review, ADR-0110 → `accepted`, `git mv` to `done/`) is the architect's ceremony, not a phase.
+- **What:** `chart-analyst/SKILL.md` loads cards on demand, requires every answer to name the thesis and the invalidation, forbids probabilities and conviction numbers; `tool-map.md` refreshed to the real field names from phases 5–7.
+- **Files touched (private repo):** `skills/chart-analyst/SKILL.md`, `references/tool-map.md`.
+- **Done when:** the skill answers "analyse BTC 1d and the risk on my long from 84k at 2×" with one `analyze_symbol`, one `position_risk`, one `trade_plan`, no file artifacts, in under 30 s wall time; a fresh session routes the three sample asks from 0118 phase 8 and produces a `trade_plan` with all ten checks on the first attempt. The close (Mode 4 review, ADR-0110 → `accepted`, `git mv` to `done/`) is the architect's ceremony, not a phase.
 
 ## Risks and open points
 
-- **Transcript fidelity.** Many lessons depend on the on-screen chart. Cards mark rules that could not be verified from captions as `qualitative`.
-- **Base rates.** The curriculum itself teaches that most reversal patterns fail; the catalog must carry that posture (continuation first, reversal needs confirmation) rather than surface every pattern as a signal.
-- **Scope creep.** The curriculum covers ~500 topics; this plan encodes the ~20 that drive the checklist and leaves the rest as cards for the agent to consult.
-- **Attribution and licensing.** Cards are paraphrased personal notes kept in a private repository; the public repository carries no source names, links or transcript text.
+- **Reading cost.** ~41 h of captions (~0.5M tokens) plus contact sheets (~1–2 per lesson). Phase 1 runs theme batches in parallel subagents; coverage is checked against the manifest, not against memory.
+- **Stills heuristic.** Scene-change detection may miss slow, incremental drawing or keep cursor jitter. Phase 0 tunes the threshold on a handful of lessons before the full run; the final frame is always kept.
+- **Transcript fidelity.** Captions garble numbers; a rule seen neither on the chart nor stated clearly stays `unverified` until phase 3.
+- **Missing items.** A private or deleted video is `unavailable`; a lesson without captions is read from stills. Both are visible in `coverage.md`, never silently dropped.
+- **Base rates.** The curriculum teaches that most reversal patterns fail; the catalog carries that posture (continuation first, reversal needs confirmation) rather than surfacing every pattern as a signal.
+- **Scope creep.** The curriculum covers ~500 topics; the detectors encode the ~20 that drive the checklist and the rest stay cards for the agent to consult.
+- **Attribution and licensing.** Cards are paraphrased personal notes in a private repository; stills and captions are gitignored even there; this repository carries no source names, links, stills or transcript text.
 
 ## What this plan does NOT do
 
-- No backtesting of the checklist or its detectors; the method is discretionary and the engine is gone (ADR-0109). A later plan could score `trade_plan` verdicts against realised outcomes without reviving the engine.
-- No new data sources; every check reads cached bars and the surviving context tools.
+- No backtesting of the checklist or its detectors; the method is discretionary and the engine is gone (ADR-0109). A later plan could score `trade_plan` verdicts against realised outcomes.
+- No new data sources for the sidecar; every check reads cached bars and the surviving context tools.
 - No automatic trade sizing beyond the R budget already in `position_risk`; no execution.
 - No SMC / ICT constructs (order blocks, fair-value gaps) as detectors or scored evidence (research §2).
 - No UI work beyond what `trade_plan` publishes through the existing `chart.annotations` channel.
+- No retained video: videos are deleted after still extraction.
+
+## What this removes
+
+Nothing in code: the fusion conviction pipeline this replaces was already deleted by 0118. The provisional thresholds in this plan are removed in phase 4 in favour of reviewed values.
+
+## Amendments
+
+- 2026-12-13: knowledge base moved ahead of the ADR and the dev phases (detector rules and thresholds now come from reviewed cards); acquisition adds video stills of the chart being drawn on; short and wisdom lessons are the foundation and walkthroughs confirmation only; `parameters.md` and `conflicts.md` added; stop buffer and missing-video handling specified; review count aligned to ~20 checklist-driving cards; the separate candlestick-catalog file dropped (the cards are the catalog).
 
 ## Implementation log
 
@@ -138,13 +174,15 @@ All trailing (no lookahead), pure functions over `Sequence[Bar]`, deterministic.
 
 | phase | owner | state | commit |
 |---|---|---|---|
-| 0: ADR-0110 | architect | not started |  |
-| 1: Detectors | dev | not started |  |
-| 2: Candlestick catalog | dev | not started |  |
-| 3: `trade_plan` and `position_risk.plan_checks` | dev | not started |  |
-| 4: Knowledge base: extraction and concept cards | skill-creator | not started |  |
-| 5: Knowledge base: human review | human | not started |  |
-| 6: Skill wiring | skill-creator | not started |  |
+| 0: Acquisition: captions, stills, manifest | skill-creator | not started |  |
+| 1: Foundation cards | skill-creator | not started |  |
+| 2: Confirmation pass | skill-creator | not started |  |
+| 3: Human review | human | not started |  |
+| 4: ADR-0110 | architect | not started |  |
+| 5: Detectors | dev | not started |  |
+| 6: Candlestick catalog | dev | not started |  |
+| 7: `trade_plan` and `position_risk.plan_checks` | dev | not started |  |
+| 8: Skill wiring | skill-creator | not started |  |
 
 ### Notes
 
@@ -156,8 +194,8 @@ _(Facts for the architect's close review. No recommendations.)_
 
 - **What shipped:** feature / removal / docs-chore-only
 - **Public surface changed:** MCP tools, routes, SSE events, settings keys, skills (list them, or none)
-- **Knowledge base:** card count and the private-repo commit that holds them
-- **Gate at the tip:** the commands run (`uv run pytest`, `ruff`, `pyright`, `pnpm` checks), exit codes, test counts
+- **Knowledge base:** card count, manifest state counts, and the private-repo commits that hold them
+- **Gate at the tip:** the commands run (`uv run pytest`, `ruff`, `mypy`, `pnpm` checks), exit codes, test counts
 - **Outstanding `human` phases:** which, or none
 
 ## Followups (after this lands)
