@@ -1,6 +1,6 @@
 # ADR-0043 — ExecutionVenue Protocol + persisted order/position state machine
 
-> **Status:** proposed — accepts at the execution skeleton plan close ([Plan 0044](../plans/0044-execution-skeleton.md))
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: proposed — accepts at the execution skeleton plan close ([Plan 0044](../plans/0044-execution-skeleton.md)))
 > **Date:** 2026-06-05
 > **Related plan(s):** [Plan 0044](../plans/0044-execution-skeleton.md) (the venue-independent skeleton), [Plan 0045](../plans/0045-binance-futures-testnet-adapter.md) (first adapter), [Plan 0046](../plans/0046-pending-order-confirm-ux.md) (assisted-confirm UX)
 > **Related ADRs:** [ADR-0025](0025-trade-execution-feasibility.md) (the six invariants this Protocol serves — ADR-0025 Notes explicitly call for this ADR), [ADR-0007](0007-market-data-provider.md) (the read-side Protocol this mirrors), [ADR-0006](0006-persistence-layout.md) (where order/position state persists), [ADR-0044](0044-trade-secret-store.md) (where the venue's credentials come from), [ADR-0029](0029-advisory-recommendation-boundary.md) (the advisor whose Recommendation feeds a prepared order)

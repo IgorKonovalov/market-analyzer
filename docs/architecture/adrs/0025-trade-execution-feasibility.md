@@ -1,6 +1,6 @@
 # ADR-0025 — Trade-execution feasibility: posture, guardrails, and venue comparison
 
-> **Status:** proposed (exploratory — records a posture and a framework, not a build commitment)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: proposed (exploratory — records a posture and a framework, not a build commitment))
 > **Date:** 2026-05-25
 > **Related plan(s):** none yet — a future plan + a new execution skill are prerequisites to any implementation (see Notes)
 

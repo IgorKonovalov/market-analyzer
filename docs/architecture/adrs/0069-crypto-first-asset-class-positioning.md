@@ -1,6 +1,6 @@
 # ADR-0069 — Crypto-first asset-class positioning (TradFi supported, secondary)
 
-> **Status:** accepted
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted)
 > **Date:** 2026-07-10
 > **Related plan(s):** none (positioning decision; constrains future data-breadth and forecasting plans)
 

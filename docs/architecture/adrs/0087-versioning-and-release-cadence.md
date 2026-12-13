@@ -1,6 +1,6 @@
 # ADR-0087 — Application versioning: SemVer 0.x with `major_version_zero`, commitizen as the single bump authority run at plan close
 
-> **Status:** accepted
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted)
 > **Date:** 2026-07-13
 > **Related plan(s):** none (repo-wide convention; no paired plan)
 

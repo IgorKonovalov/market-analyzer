@@ -1,6 +1,6 @@
 # ADR-0096 — Screening quality rank stays on the conditions side of ADR-0029
 
-> **Status:** accepted (Plan 0101 closed 2026-07-15 — the composite ships as a screening rank with factor decomposition + liquidity gate and no call-shaped field, guarded at model + serialized-JSON level; the advisor may consume it)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (Plan 0101 closed 2026-07-15 — the composite ships as a screening rank with factor decomposition + liquidity gate and no call-shaped field, guarded at model + serialized-JSON level; the advisor may consume it))
 > **Date:** 2026-07-13
 > **Related plan(s):** [0101](../plans/0101-composite-quality-rank.md)
 

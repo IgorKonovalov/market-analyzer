@@ -1,22 +1,22 @@
 # 0046 — Pending-order queue + human-confirm UX
 
-> **Status:** approved (2026-06-05)
+> **Status:** won't do (2026-12-13, [ADR-0109](../../adrs/0109-lean-refocus-crypto-chart-analysis.md) — superseded by the lean refocus before any phase shipped; the design is kept as a record only)
 > **Created:** 2026-06-05
 > **Owner skill(s):** dev, ui-builder
-> **Related ADRs:** [ADR-0025](../adrs/0025-trade-execution-feasibility.md) (assisted-first invariant 1 — this is its UX; **accepts at this plan's close** once the testnet loop is gated by confirmation), [ADR-0043](../adrs/0043-execution-venue-protocol.md) (the FSM the queue sits on), [ADR-0029](../adrs/0029-advisory-recommendation-boundary.md) (the Recommendation that feeds a prepared order), [ADR-0017](../adrs/0017-live-ui-updates-via-sse.md) (SSE)
+> **Related ADRs:** [ADR-0025](../../adrs/0025-trade-execution-feasibility.md) (assisted-first invariant 1 — this is its UX; **accepts at this plan's close** once the testnet loop is gated by confirmation), [ADR-0043](../../adrs/0043-execution-venue-protocol.md) (the FSM the queue sits on), [ADR-0029](../../adrs/0029-advisory-recommendation-boundary.md) (the Recommendation that feeds a prepared order), [ADR-0017](../../adrs/0017-live-ui-updates-via-sse.md) (SSE)
 > **Related plans:** [Plan 0044](0044-execution-skeleton.md) (FSM + guard + kill switch), [Plan 0045](0045-binance-futures-testnet-adapter.md) (the testnet venue)
 
 ## TL;DR
 
-We build the **assisted-first carve-out** ([ADR-0025](../adrs/0025-trade-execution-feasibility.md) invariant 1): the agent **prepares and sizes** an order, it lands in a **pending-order queue** in the `intended` state, and it is submitted **only** after an **explicit human confirmation** — in the Electron viewer (Confirm/Cancel) or via a distinct second MCP call. The viewer renders each pending order with its details, the guard checks, and (if it came from the advisor) the [Recommendation](0038-advisor-layer.md) basis, and surfaces the **kill switch** as a prominent control. **No order reaches the venue without confirmation** — asserted as a test. This plan's close, with the testnet loop now gated by confirmation, is the gate that **accepts [ADR-0025](../adrs/0025-trade-execution-feasibility.md)**.
+We build the **assisted-first carve-out** ([ADR-0025](../../adrs/0025-trade-execution-feasibility.md) invariant 1): the agent **prepares and sizes** an order, it lands in a **pending-order queue** in the `intended` state, and it is submitted **only** after an **explicit human confirmation** — in the Electron viewer (Confirm/Cancel) or via a distinct second MCP call. The viewer renders each pending order with its details, the guard checks, and (if it came from the advisor) the [Recommendation](0038-advisor-layer.md) basis, and surfaces the **kill switch** as a prominent control. **No order reaches the venue without confirmation** — asserted as a test. This plan's close, with the testnet loop now gated by confirmation, is the gate that **accepts [ADR-0025](../../adrs/0025-trade-execution-feasibility.md)**.
 
 ## Context & problem
 
-[Plan 0044](0044-execution-skeleton.md) built the FSM/guard/kill-switch and [Plan 0045](0045-binance-futures-testnet-adapter.md) the testnet venue — but submission must never be autonomous ([ADR-0025](../adrs/0025-trade-execution-feasibility.md) invariant 1: "the agent prepares and sizes; the user confirms"). This plan is the human-in-the-loop gate: a pending queue between intent and submission, and a confirm surface. It is the carve-out that honors "decisions are the user's" while letting the agent do the analytical/preparatory work — and the standing pressure to "just auto-submit" is exactly what it exists to resist.
+[Plan 0044](0044-execution-skeleton.md) built the FSM/guard/kill-switch and [Plan 0045](0045-binance-futures-testnet-adapter.md) the testnet venue — but submission must never be autonomous ([ADR-0025](../../adrs/0025-trade-execution-feasibility.md) invariant 1: "the agent prepares and sizes; the user confirms"). This plan is the human-in-the-loop gate: a pending queue between intent and submission, and a confirm surface. It is the carve-out that honors "decisions are the user's" while letting the agent do the analytical/preparatory work — and the standing pressure to "just auto-submit" is exactly what it exists to resist.
 
 ## Decision
 
-We add a persisted **pending-order queue** (orders enter `intended`, never auto-advance) and a **confirm action** (UI Confirm/Cancel + a distinct second MCP call) that moves an order `intended → submitted` through the guard and venue; plus a viewer surface rendering pending orders, guard status, advisory basis, and a prominent kill switch. We reject any auto-submit path for v1 (autonomous mode is a separate later ADR, [ADR-0025](../adrs/0025-trade-execution-feasibility.md) invariant 1) and reject attaching a submit control to the advisory recommendations view ([Plan 0039](0039-advisor-ui-surface.md)) — action lives only here, behind the confirm gate.
+We add a persisted **pending-order queue** (orders enter `intended`, never auto-advance) and a **confirm action** (UI Confirm/Cancel + a distinct second MCP call) that moves an order `intended → submitted` through the guard and venue; plus a viewer surface rendering pending orders, guard status, advisory basis, and a prominent kill switch. We reject any auto-submit path for v1 (autonomous mode is a separate later ADR, [ADR-0025](../../adrs/0025-trade-execution-feasibility.md) invariant 1) and reject attaching a submit control to the advisory recommendations view ([Plan 0039](0039-advisor-ui-surface.md)) — action lives only here, behind the confirm gate.
 
 ## Architecture diagram
 
@@ -56,9 +56,9 @@ flowchart LR
 
 ### Phase 3 — ADR-0025 acceptance gate (assisted testnet loop)
 - **Owner skill:** human
-- **What:** A documented run of the **assisted** loop end-to-end on testnet: agent prepares → human confirms in the viewer → submit → fill → reconcile → close, with the kill switch exercised. This is the evidence that graduates [ADR-0025](../adrs/0025-trade-execution-feasibility.md).
+- **What:** A documented run of the **assisted** loop end-to-end on testnet: agent prepares → human confirms in the viewer → submit → fill → reconcile → close, with the kill switch exercised. This is the evidence that graduates [ADR-0025](../../adrs/0025-trade-execution-feasibility.md).
 - **Files touched:** a smoke doc; no production-code change expected.
-- **Done when:** The full **assisted** loop completes on testnet with a human confirmation gating submission and the kill switch demonstrably halting new orders + cancelling open ones; the audit log shows the intent, the confirmation, the submission, the fill, and the close. On this evidence, the close ceremony **accepts [ADR-0025](../adrs/0025-trade-execution-feasibility.md)** (and [ADR-0043](../adrs/0043-execution-venue-protocol.md)/[ADR-0044](../adrs/0044-trade-secret-store.md) if not already accepted at [Plan 0044](0044-execution-skeleton.md)).
+- **Done when:** The full **assisted** loop completes on testnet with a human confirmation gating submission and the kill switch demonstrably halting new orders + cancelling open ones; the audit log shows the intent, the confirmation, the submission, the fill, and the close. On this evidence, the close ceremony **accepts [ADR-0025](../../adrs/0025-trade-execution-feasibility.md)** (and [ADR-0043](../../adrs/0043-execution-venue-protocol.md)/[ADR-0044](../../adrs/0044-trade-secret-store.md) if not already accepted at [Plan 0044](0044-execution-skeleton.md)).
 
 ## Risks & open questions
 
@@ -68,13 +68,13 @@ flowchart LR
 
 ## What this plan does NOT do
 
-- **No autonomous submission** — every order requires explicit human confirmation ([ADR-0025](../adrs/0025-trade-execution-feasibility.md) invariant 1); autonomous mode is a separate later ADR.
+- **No autonomous submission** — every order requires explicit human confirmation ([ADR-0025](../../adrs/0025-trade-execution-feasibility.md) invariant 1); autonomous mode is a separate later ADR.
 - **No real funds** — testnet only; the acceptance gate runs on `testnet.binancefuture.com`.
 - **No second venue** — Binance testnet only; other venues are later adapters.
 - **No submit control in the advisory view** ([Plan 0039](0039-advisor-ui-surface.md)) — action lives only here, behind the confirm gate.
 
 ## Followups (after this lands)
 
-- Real-funds graduation — a **separate, deliberate** decision once the assisted testnet loop is proven ([ADR-0025](../adrs/0025-trade-execution-feasibility.md)); not implied by this plan.
+- Real-funds graduation — a **separate, deliberate** decision once the assisted testnet loop is proven ([ADR-0025](../../adrs/0025-trade-execution-feasibility.md)); not implied by this plan.
 - Autonomous mode — its own future ADR; explicitly out of scope.
 - Additional venues (DeFi perp; Polymarket trading) behind the same Protocol + confirm gate.

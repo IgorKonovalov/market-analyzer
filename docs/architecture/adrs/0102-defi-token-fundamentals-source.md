@@ -1,6 +1,6 @@
 # ADR-0102 — DeFi token & protocol fundamentals as a data source
 
-> **Status:** accepted (Plan 0107 close, 2026-07-16)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (Plan 0107 close, 2026-07-16))
 > **Date:** 2026-07-15
 > **Related plan(s):** [0107](../plans/0107-defi-fundamentals.md)
 

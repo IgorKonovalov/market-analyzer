@@ -1,6 +1,6 @@
 # ADR-0098 — Reddit as a keyless crowd-sentiment source
 
-> **Status:** accepted (at Plan 0103's close, 2026-07-15)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (at Plan 0103's close, 2026-07-15))
 > **Date:** 2026-07-13
 > **Related plan(s):** [0103](../plans/0103-reddit-crowd-sentiment.md)
 

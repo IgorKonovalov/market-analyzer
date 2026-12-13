@@ -1,6 +1,6 @@
 # ADR-0024 — Extended backtest metrics: definitions and degenerate-value convention
 
-> **Status:** accepted (2026-06-03, at [Plan 0020](../plans/done/0020-backtest-metrics-walk-forward.md) close — see the close note appended below)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (2026-06-03, at [Plan 0020](../plans/done/0020-backtest-metrics-walk-forward.md) close — see the close note appended below))
 > **Date:** 2026-05-24
 > **Related plan(s):** [0020-backtest-metrics-walk-forward](../plans/0020-backtest-metrics-walk-forward.md)
 > **Extends:** [ADR-0018](0018-backtest-result-schema.md) (backtest result schema)

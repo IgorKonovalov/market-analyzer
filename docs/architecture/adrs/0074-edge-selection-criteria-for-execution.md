@@ -1,6 +1,6 @@
 # ADR-0074 — Edge-selection criteria for execution: where we hunt, and where we refuse to
 
-> **Status:** accepted (standalone strategic positioning; no paired plan — mirrors [ADR-0069](0069-crypto-first-asset-class-positioning.md))
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (standalone strategic positioning; no paired plan — mirrors [ADR-0069](0069-crypto-first-asset-class-positioning.md)))
 > **Date:** 2026-07-11
 > **Related ADRs:** [ADR-0025](0025-trade-execution-feasibility.md) (execution feasibility posture), [ADR-0072](0072-bounded-autonomy-and-prediction-market-execution.md) (bounded-autonomy carve-out), [ADR-0073](0073-execution-engine-topology-control-plane-data-plane.md) (engine topology), [ADR-0069](0069-crypto-first-asset-class-positioning.md) (crypto-first positioning — sibling strategic ADR), [ADR-0030](0030-forecasting-subsystem.md)/[ADR-0057](0057-forecast-feature-set-tiers.md) (honest-uncertainty forecasting — the validation discipline), [ADR-0018](0018-backtest-result-schema.md) (deterministic no-lookahead backtests), [ADR-0029](0029-advisory-recommendation-boundary.md) (analysis stands without execution)
 > **Related plan(s):** none directly; **gates every future execution plan** ([Plan 0078](../plans/0078-polymarket-convergence-screener.md), [Plan 0079](../plans/0079-cross-pool-discrepancy-scanner.md), and any engine/execution plan under ADR-0025/0072/0073).

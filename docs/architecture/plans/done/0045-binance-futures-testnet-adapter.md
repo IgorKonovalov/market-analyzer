@@ -1,9 +1,9 @@
 # 0045 — Binance USDⓈ-M Futures testnet adapter
 
-> **Status:** approved (2026-06-05)
+> **Status:** won't do (2026-12-13, [ADR-0109](../../adrs/0109-lean-refocus-crypto-chart-analysis.md) — superseded by the lean refocus before any phase shipped; the design is kept as a record only)
 > **Created:** 2026-06-05
 > **Owner skill(s):** dev
-> **Related ADRs:** [ADR-0043](../adrs/0043-execution-venue-protocol.md) (the Protocol this implements), [ADR-0044](../adrs/0044-trade-secret-store.md) (the keychain the key comes from), [ADR-0025](../adrs/0025-trade-execution-feasibility.md) (testnet-first invariant), [ADR-0019](../adrs/0019-external-http-adapter-resilience.md) (resilience)
+> **Related ADRs:** [ADR-0043](../../adrs/0043-execution-venue-protocol.md) (the Protocol this implements), [ADR-0044](../../adrs/0044-trade-secret-store.md) (the keychain the key comes from), [ADR-0025](../../adrs/0025-trade-execution-feasibility.md) (testnet-first invariant), [ADR-0019](../../adrs/0019-external-http-adapter-resilience.md) (resilience)
 > **Related plans:** [Plan 0044](0044-execution-skeleton.md) (the machinery this plugs into)
 
 ## TL;DR
@@ -12,11 +12,11 @@ We implement the first `ExecutionVenue` adapter (first *execution* venue — dis
 
 ## Context & problem
 
-[Plan 0044](0044-execution-skeleton.md) built the venue-independent machinery against a stub. This plan proves it against a real venue — Binance USDⓈ-M Futures **testnet**, the [ADR-0025](../adrs/0025-trade-execution-feasibility.md)-recommended prototype (excellent full-parity sandbox, no real money). The 2026-06-05 research pinned the integration facts: order via `POST /fapi/v1/order`, HMAC-signed; `newClientOrderId` is the idempotency key; the user-data stream's `listenKey` **expires after 60 minutes** and needs keep-alive; a weight + order rate-limit model; and the **official modular SDK** is the maintained, exact-pinnable wrapper (the old `binance-futures-connector-python` is superseded). The user chose that SDK (2026-06-05).
+[Plan 0044](0044-execution-skeleton.md) built the venue-independent machinery against a stub. This plan proves it against a real venue — Binance USDⓈ-M Futures **testnet**, the [ADR-0025](../../adrs/0025-trade-execution-feasibility.md)-recommended prototype (excellent full-parity sandbox, no real money). The 2026-06-05 research pinned the integration facts: order via `POST /fapi/v1/order`, HMAC-signed; `newClientOrderId` is the idempotency key; the user-data stream's `listenKey` **expires after 60 minutes** and needs keep-alive; a weight + order rate-limit model; and the **official modular SDK** is the maintained, exact-pinnable wrapper (the old `binance-futures-connector-python` is superseded). The user chose that SDK (2026-06-05).
 
 ## Decision
 
-We implement a `BinanceFuturesTestnetVenue` satisfying the `ExecutionVenue` Protocol via the official SDK against the futures testnet, with HMAC auth (key from the keychain, [ADR-0044](../adrs/0044-trade-secret-store.md)), `newClientOrderId`-based idempotent submission, and a user-data-stream consumer with `listenKey` keep-alive feeding reconciliation. We reject `python-binance`/`ccxt` for this venue ([ADR-0025](../adrs/0025-trade-execution-feasibility.md) library survey — the official SDK is the focused, maintained fit) and reject hardcoding the testnet host from memory (verified at build, per the research correction).
+We implement a `BinanceFuturesTestnetVenue` satisfying the `ExecutionVenue` Protocol via the official SDK against the futures testnet, with HMAC auth (key from the keychain, [ADR-0044](../../adrs/0044-trade-secret-store.md)), `newClientOrderId`-based idempotent submission, and a user-data-stream consumer with `listenKey` keep-alive feeding reconciliation. We reject `python-binance`/`ccxt` for this venue ([ADR-0025](../../adrs/0025-trade-execution-feasibility.md) library survey — the official SDK is the focused, maintained fit) and reject hardcoding the testnet host from memory (verified at build, per the research correction).
 
 ## Architecture diagram
 
@@ -54,7 +54,7 @@ flowchart LR
 - **Owner skill:** dev
 - **What:** A documented live testnet smoke running the full loop end-to-end against the real testnet (gated, not in the offline suite).
 - **Files touched:** a smoke script/doc under the execution tests; no production-code change expected.
-- **Done when:** A documented manual/gated run against `testnet.binancefuture.com` completes **intent → submit → acknowledge → fill → reconcile → close** for a market and a limit order, with the audit log showing every transition and no double-submit across an induced retry. (This is the real-venue evidence [ADR-0043](../adrs/0043-execution-venue-protocol.md) needs; the broader [ADR-0025](../adrs/0025-trade-execution-feasibility.md) graduates at [Plan 0046](0046-pending-order-confirm-ux.md) close once the confirm UX gates it.)
+- **Done when:** A documented manual/gated run against `testnet.binancefuture.com` completes **intent → submit → acknowledge → fill → reconcile → close** for a market and a limit order, with the audit log showing every transition and no double-submit across an induced retry. (This is the real-venue evidence [ADR-0043](../../adrs/0043-execution-venue-protocol.md) needs; the broader [ADR-0025](../../adrs/0025-trade-execution-feasibility.md) graduates at [Plan 0046](0046-pending-order-confirm-ux.md) close once the confirm UX gates it.)
 
 ## Risks & open questions
 
@@ -64,7 +64,7 @@ flowchart LR
 
 ## What this plan does NOT do
 
-- **No real-funds / mainnet trading** — testnet only ([ADR-0025](../adrs/0025-trade-execution-feasibility.md) invariant 2).
+- **No real-funds / mainnet trading** — testnet only ([ADR-0025](../../adrs/0025-trade-execution-feasibility.md) invariant 2).
 - **No human-confirm UX** — [Plan 0046](0046-pending-order-confirm-ux.md) (this adapter is driven by the core; the confirm gate lives there).
 - **No second venue** (DeFi perp, Polymarket trading) — later adapters behind the same Protocol.
 - **No `python-binance`/`ccxt`** — official SDK only for this venue.

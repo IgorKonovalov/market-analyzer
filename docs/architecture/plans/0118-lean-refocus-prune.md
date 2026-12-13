@@ -1,11 +1,11 @@
 # 0118 — Lean refocus, part 1: prune to crypto chart analysis + position risk
 
-> **Status:** draft
+> **Status:** in-progress (phase 0 landed 2026-12-13; phases 0b–8 pending)
 > **Created:** 2026-12-13
 > **Owner skill(s):** architect (phase 0), skill-creator (phases 0b, 8), dev (phases 1–7). Approvals (the "go" and the won't-do closes) are the owner's and are recorded in the decisions table, not as phases.
 > **Companion plan:** [0119 — Classical-charting methodology](0119-classical-charting-methodology.md) builds on the pruned base. 0118 ships first and stands alone.
 > **Closes as won't-do:** Plans 0044, 0045, 0046, 0111, 0117.
-> **Related ADRs:** [0015](../adrs/0015-claude-code-primary-control-surface.md), [0017](../adrs/0017-live-ui-updates-via-sse.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0069](../adrs/0069-crypto-first-asset-class-positioning.md), [0094](../adrs/0094-os-native-notification-transport.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), [0104](../adrs/0104-mcp-tool-surface-granularity.md). New **ADR-0109** (phase 0) records the refocus and the superseded set.
+> **Related ADRs:** [0015](../adrs/0015-claude-code-primary-control-surface.md), [0017](../adrs/0017-live-ui-updates-via-sse.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0069](../adrs/0069-crypto-first-asset-class-positioning.md), [0094](../adrs/0094-os-native-notification-transport.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), [0104](../adrs/0104-mcp-tool-surface-granularity.md). [**ADR-0109**](../adrs/0109-lean-refocus-crypto-chart-analysis.md) (phase 0, landed) records the refocus and the superseded set.
 > **Research basis:** [research/2026-12-lean-refocus-best-practices.md](../research/2026-12-lean-refocus-best-practices.md).
 
 ## TL;DR
@@ -137,7 +137,7 @@ flowchart LR
 ### Phase 0 — Freeze and archive — ½ day
 
 - **Owner skill:** architect
-- **ADR-0109 — Lean refocus on crypto chart analysis and position risk.** Context: the two complaints and their mechanical causes (summarised from this plan's review). Decision: the cut list. Consequences. One table marking every superseded ADR (execution 0025/0043/0044/0072–0074; prediction-market execution 0072; DeFi 0034–0037, 0042, 0079–0082, 0085, 0086, 0093, 0102; sentiment/news 0098, 0103, 0105, 0107; screener/sectors 0095–0097; backtest/strategy 0004, 0018, 0024, 0050; forecasting 0030, 0040, 0054, 0057, 0058, 0070, 0071; advisory fusion 0068, 0075; UI polish 0039, 0060, 0062, 0063, 0077, 0089; process 0064, 0087, 0106, 0108).
+- **ADR-0109 — Lean refocus on crypto chart analysis and position risk.** Context: the two complaints and their mechanical causes (summarised from this plan's review). Decision: the cut list. Consequences. One table marking every superseded ADR (execution 0025/0043/0044/0072–0074; prediction-market execution 0072; DeFi 0034–0037, 0042, 0079–0082, 0085, 0086, 0093, 0102; sentiment/news 0098, 0103, 0105, 0107; screener/sectors 0095–0097; backtest/strategy 0004, 0018, 0024, 0050; forecasting 0030, 0040, 0054, 0057, 0058, 0070, 0071; advisory fusion 0068, 0075; UI layers 0060, 0062, 0063, 0077, 0089; process 0064, 0087, 0106, 0108; positioning 0069; Yahoo 0033). *Phase 0 erratum:* 0039 (theming) is **not** superseded — Settings keeps the theme toggle; 0033 and 0069 were added because the Yahoo cut and the end of TradFi make them untrue.
 - `plans/README.md` (38k words) → a one-page index: number, title, status, one line each. The old file moves to `plans/done/_index-archive-2026-12.md`.
 - `roadmap.md` → one page: the target shape above.
 - Open plans 0044, 0045, 0046, 0111, 0117 → `done/` with `Status: won't do (ADR-0109)`.
@@ -162,7 +162,7 @@ Commit order keeps the suite green at every step:
 2. Delete the listed adapters; routing Binance → Coinbase → typed error; Yahoo merge out of `search_symbols`; symbol-list refresh at 7 days.
 3. Remove the DeFi position monitor and recommendation scoring loops and their config flags.
 4. Alembic migration dropping `defi_tx`, `defi_position_watches`, `defi_position_alerts`, `advice_ledger`, `backtest_runs`, `listing_snapshots`, `price_snapshots`.
-5. `pyproject.toml` dependency cut + `uv lock`; `SecretKey` Literal shrink; README Configuration updated.
+5. `pyproject.toml` dependency cut + `uv lock`; `SecretKey` Literal shrink; README Configuration updated, and the root README's three mentions of `docs/architecture/specs/` / `specs:check` removed (the directory was archived in phase 0).
 6. Delete matching tests (243 files → roughly 90) and the `network` marker uses that referenced deleted sources.
 - Done when: `uv run pytest` green with the coverage floor unchanged at 85% (add tests rather than lower the bar if the cut exposes untested survivors); `src/` ≤ ~22k lines; `secrets.json` keys documented in README equal the Literal.
 

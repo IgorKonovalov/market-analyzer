@@ -1,6 +1,6 @@
 # ADR-0018 — BacktestResult schema
 
-> **Status:** accepted
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted)
 > **Date:** 2026-05-20
 > **Accepted:** 2026-05-23 (at Plan 0008 close — schema shipped in production with ~50 tests across Python + Jest + Playwright; close-day flip per the pattern documented for ADR-0021 / Plan 0014)
 > **Related plan(s):** [0008-backtest-engine-v1](../plans/0008-backtest-engine-v1.md), [0002-strategy-interface](../plans/0002-strategy-interface.md) (deferred the schema to this ADR's pairing plan)

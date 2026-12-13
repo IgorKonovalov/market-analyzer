@@ -1,6 +1,6 @@
 # ADR-0071 — Advisor consumes non-directional forecasts as non-voting inputs; direction leg demoted to non-gating
 
-> **Status:** accepted (Plan 0077 close 2026-07-11)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (Plan 0077 close 2026-07-11))
 > **Date:** 2026-07-10
 > **Related plan(s):** 0077
 

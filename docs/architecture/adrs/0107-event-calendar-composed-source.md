@@ -1,6 +1,6 @@
 # ADR-0107 — Event / economic calendar as a composed, keyless-first data source
 
-> **Status:** accepted (2026-07-21, Plan 0113 close)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (2026-07-21, Plan 0113 close))
 > **Date:** 2026-07-21
 > **Related plan(s):** 0113-event-calendar-source
 

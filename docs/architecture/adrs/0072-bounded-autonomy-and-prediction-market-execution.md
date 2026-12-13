@@ -1,6 +1,6 @@
 # ADR-0072 — Bounded-autonomy execution for atomic arbitrage, and Polymarket as an execution venue
 
-> **Status:** proposed (exploratory — extends [ADR-0025](0025-trade-execution-feasibility.md); records a posture + a carve-out, not a build commitment)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: proposed (exploratory — extends [ADR-0025](0025-trade-execution-feasibility.md); records a posture + a carve-out, not a build commitment))
 > **Date:** 2026-07-11
 > **Related plan(s):** none yet for execution — the read-only evidence plans ([Plan 0079](../plans/0079-cross-pool-discrepancy-scanner.md) cross-pool discrepancy scanner, [Plan 0078](../plans/0078-polymarket-convergence-screener.md) Polymarket convergence screener) are prerequisites; a future execution plan + the `trader` skill are prerequisites to any implementation (see Notes).
 

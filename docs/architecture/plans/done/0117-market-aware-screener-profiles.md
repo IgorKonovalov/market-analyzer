@@ -1,9 +1,9 @@
 # 0117 — Market-aware screener profiles (fix empty crypto/forex screens)
 
-> **Status:** draft
+> **Status:** won't do (2026-12-13, [ADR-0109](../../adrs/0109-lean-refocus-crypto-chart-analysis.md) — superseded by the lean refocus before any phase shipped; the design is kept as a record only)
 > **Created:** 2026-12-06
 > **Owner skill(s):** dev, human
-> **Related ADRs:** [0009](../adrs/0009-rewrite-data-layer-in-house.md), [0019](../adrs/0019-external-http-adapter-resilience.md), [0069](../adrs/0069-crypto-first-asset-class-positioning.md), [0076](../adrs/0076-coinbase-usd-native-crypto-source.md), [0104](../adrs/0104-mcp-tool-surface-granularity.md)
+> **Related ADRs:** [0009](../../adrs/0009-rewrite-data-layer-in-house.md), [0019](../../adrs/0019-external-http-adapter-resilience.md), [0069](../../adrs/0069-crypto-first-asset-class-positioning.md), [0076](../../adrs/0076-coinbase-usd-native-crypto-source.md), [0104](../../adrs/0104-mcp-tool-surface-granularity.md)
 
 ## TL;DR
 

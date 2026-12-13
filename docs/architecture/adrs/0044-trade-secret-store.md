@@ -1,6 +1,6 @@
 # ADR-0044 — Segregated trade-secret store: OS keychain via keyring
 
-> **Status:** proposed — accepts at the execution skeleton plan close ([Plan 0044](../plans/0044-execution-skeleton.md))
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: proposed — accepts at the execution skeleton plan close ([Plan 0044](../plans/0044-execution-skeleton.md)))
 > **Date:** 2026-06-05
 > **Related plan(s):** [Plan 0044](../plans/0044-execution-skeleton.md) (integrates the store)
 > **Related ADRs:** [ADR-0025](0025-trade-execution-feasibility.md) (invariant 4 — segregated secret store; this is its mechanism), [ADR-0038](0038-third-party-api-key-storage.md) (the *read-only* third-party key store this is deliberately distinct from), [ADR-0011](0011-bearer-secret-transport.md) (the per-launch IPC bearer — a different, lower-value secret class), [ADR-0043](0043-execution-venue-protocol.md) (the venue that receives the injected credentials)

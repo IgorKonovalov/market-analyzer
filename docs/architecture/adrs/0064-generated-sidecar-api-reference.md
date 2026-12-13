@@ -1,6 +1,6 @@
 # 0064 — Generated sidecar API reference from live introspection, CI-gated
 
-> **Status:** accepted (Plan 0070 close 2026-07-09)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: accepted (Plan 0070 close 2026-07-09))
 > **Date:** 2026-07-09
 > **Related plan:** [0070-sidecar-api-reference-generator](../plans/0070-sidecar-api-reference-generator.md)
 > **Related ADRs:** [0014](0014-mcp-as-second-sidecar-protocol.md) (MCP surface), [0017](0017-live-ui-updates-via-sse.md) (SSE events), [0046](0046-mcp-large-result-delivery.md) (why we don't ship full schemas on the wire)

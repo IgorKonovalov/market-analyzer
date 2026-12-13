@@ -1,6 +1,6 @@
 # ADR-0105 — Reddit keyed OAuth access path
 
-> **Status:** proposed (Plan 0111 accepts at close)
+> **Status:** superseded by [ADR-0109](0109-lean-refocus-crypto-chart-analysis.md) on 2026-12-13 (was: proposed (Plan 0111 accepts at close))
 > **Date:** 2026-07-16
 > **Related plan(s):** [0111](../plans/0111-reddit-oauth-access-path.md)
 > **Amends:** [ADR-0098](0098-reddit-keyless-crowd-sentiment.md) (access path only; reverses its Alternative A rejection on new evidence)
