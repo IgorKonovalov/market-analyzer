@@ -179,7 +179,7 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 - 2026-12-13: phase 0 (acquisition tooling and run) moved from skill-creator to dev; skill-creator only edits skills (phases 1, 2, 8 write the `chart-analyst` references and `SKILL.md`).
 - 2026-12-13: reading split from card writing: the architect reads every lesson into a private digest (phases 1–2), the human reviews the digest (phase 3), and skill-creator builds cards from the reviewed digest only (phase 5); dev reads thresholds and example geometry from the digest. Phases renumbered 0–9.
 - 2026-12-13: thresholds are approximate defaults, not truths: phase 3 becomes a defaults pass with source verification only for verdict-driving rows (R:R gate, stop rule); readers stop chasing exact values; the R:R watch band is labelled this plan's addition.
-- 2026-12-13: live position management is the primary use ("I am long, hold or exit, where is my stop?"): readers record management rules as their own kind; a `position-management` theme and an open-position walk-through in `process.md`; `position_risk` gains `stop_candidates`; phases 8 and 9 done-whens cover the open-position ask.
+- 2026-12-13: live position management ("I am long, hold or exit, where is my stop?") is a first-class use alongside entries and exits on new trades: readers record management rules as their own kind; a `position-management` theme and an open-position walk-through in `process.md`; `position_risk` gains `stop_candidates`; phases 8 and 9 done-whens cover the open-position ask.
 
 ## Implementation log
 
