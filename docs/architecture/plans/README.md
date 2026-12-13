@@ -6,10 +6,9 @@ One file per plan (`NNNN-<slug>.md`), authored by `architect`, implemented by th
 
 | # | Plan | Status | One line |
 |---|------|--------|----------|
-| 0118 | [Lean refocus, part 1: prune to crypto chart analysis + position risk](0118-lean-refocus-prune.md) | in-progress | Prune in place per [ADR-0109](../adrs/0109-lean-refocus-crypto-chart-analysis.md): 59 → 27 tools, 14 → 4 views, 9 → 3 skills; add `positions`, `position_risk`, four alert kinds. Phases 0b–8 pending; 0b (lean skills) runs before the code cut. |
-| 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | draft | Detectors, checklist `trade_plan` (ADR-0110, phase 0), concept-card knowledge base in the private skills repo. Depends on 0118. |
+| 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | draft | Detectors, checklist `trade_plan` (ADR-0110, phase 0), concept-card knowledge base in the private skills repo. Builds on 0118 (closed). |
 
-Order: 0118 phases 0b → 8, then 0119 phases 0 → 6. Nothing else is in flight.
+Order: 0119 phases 0 → 6. Nothing else is in flight.
 
 ## Conventions
 
@@ -141,3 +140,4 @@ Order: 0118 phases 0b → 8, then 0119 phases 0 → 6. Nothing else is in flight
 | 0115 | [Roll ADR-0108's owner-skill vocabulary out across all five enumeration sites](done/0115-owner-vocabulary-rollout.md) | done |
 | 0116 | [In-house TradingView scan payload (drop `tradingview-screener`)](done/0116-in-house-tradingview-scan-payload.md) | done |
 | 0117 | [Market-aware screener profiles (fix empty crypto/forex screens)](done/0117-market-aware-screener-profiles.md) | won't do |
+| 0118 | [Lean refocus, part 1: prune to crypto chart analysis + position risk](done/0118-lean-refocus-prune.md) | done |

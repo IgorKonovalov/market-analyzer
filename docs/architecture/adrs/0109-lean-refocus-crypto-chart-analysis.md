@@ -2,7 +2,7 @@
 
 > **Status:** accepted (2026-12-13, owner decision; Plan 0118 phase 0)
 > **Date:** 2026-12-13
-> **Related plan(s):** [0118 — Lean refocus, part 1: prune](../plans/0118-lean-refocus-prune.md), [0119 — Lean refocus, part 2: classical-charting methodology](../plans/0119-classical-charting-methodology.md)
+> **Related plan(s):** [0118 — Lean refocus, part 1: prune](../plans/done/0118-lean-refocus-prune.md), [0119 — Lean refocus, part 2: classical-charting methodology](../plans/0119-classical-charting-methodology.md)
 > **Supersedes:** the 50 ADRs in the table below
 
 ## Context

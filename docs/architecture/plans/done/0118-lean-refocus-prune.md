@@ -1,12 +1,12 @@
 # 0118 — Lean refocus, part 1: prune to crypto chart analysis + position risk
 
-> **Status:** in-progress (2026-12-13)
+> **Status:** done (2026-12-13). Close review clean: no blockers or majors, gate green on the tip, owner-verified viewer render, critical toast and skill routing; minors are followups.
 > **Created:** 2026-12-13
 > **Owner skill(s):** architect (phase 0), skill-creator (phases 0b, 8), dev (phases 1–7). Approvals (the "go" and the won't-do closes) are the owner's and are recorded in the decisions table, not as phases.
-> **Companion plan:** [0119 — Classical-charting methodology](0119-classical-charting-methodology.md) builds on the pruned base. 0118 ships first and stands alone.
+> **Companion plan:** [0119 — Classical-charting methodology](../0119-classical-charting-methodology.md) builds on the pruned base. 0118 ships first and stands alone.
 > **Closes as won't-do:** Plans 0044, 0045, 0046, 0111, 0117.
-> **Related ADRs:** [0015](../adrs/0015-claude-code-primary-control-surface.md), [0017](../adrs/0017-live-ui-updates-via-sse.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0069](../adrs/0069-crypto-first-asset-class-positioning.md), [0094](../adrs/0094-os-native-notification-transport.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), [0104](../adrs/0104-mcp-tool-surface-granularity.md). [**ADR-0109**](../adrs/0109-lean-refocus-crypto-chart-analysis.md) (phase 0, landed) records the refocus and the superseded set.
-> **Research basis:** [research/2026-12-lean-refocus-best-practices.md](../research/2026-12-lean-refocus-best-practices.md).
+> **Related ADRs:** [0015](../../adrs/0015-claude-code-primary-control-surface.md), [0017](../../adrs/0017-live-ui-updates-via-sse.md), [0029](../../adrs/0029-advisory-recommendation-boundary.md), [0069](../../adrs/0069-crypto-first-asset-class-positioning.md), [0094](../../adrs/0094-os-native-notification-transport.md), [0099](../../adrs/0099-user-drawing-readback-and-advisory-positions.md), [0104](../../adrs/0104-mcp-tool-surface-granularity.md). [**ADR-0109**](../../adrs/0109-lean-refocus-crypto-chart-analysis.md) (phase 0, landed) records the refocus and the superseded set.
+> **Research basis:** [research/2026-12-lean-refocus-best-practices.md](../../research/2026-12-lean-refocus-best-practices.md).
 
 ## TL;DR
 
@@ -229,7 +229,7 @@ Commit order keeps the suite green at every step:
 
 ## What this plan does NOT do
 
-- No new detectors, no checklist, no knowledge base — that is [Plan 0119](0119-classical-charting-methodology.md).
+- No new detectors, no checklist, no knowledge base — that is [Plan 0119](../0119-classical-charting-methodology.md).
 - No trade execution, no exchange write keys, no order preparation (ADR-0025 stays untaken; ADR-0072–0074 are superseded as won't-do).
 - No Telegram or other remote alert relay; OS notifications only (ADR-0094).
 - No read-only import of live positions from Binance; the two surviving secret keys gate the leverage-bracket fetch only. Import is a followup.

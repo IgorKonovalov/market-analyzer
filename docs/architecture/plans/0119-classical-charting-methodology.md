@@ -3,7 +3,7 @@
 > **Status:** draft
 > **Created:** 2026-12-13
 > **Owner skill(s):** architect (phase 0), dev (phases 1–3), skill-creator (phases 4, 6 — in the private skills repo), human (phase 5 review)
-> **Depends on:** [0118 — prune](0118-lean-refocus-prune.md) (positions store, `position_risk`, `chart-analyst` skill shell, clean chart).
+> **Depends on:** [0118 — prune](done/0118-lean-refocus-prune.md) (positions store, `position_risk`, `chart-analyst` skill shell, clean chart).
 > **Related ADRs:** [0023](../adrs/0023-technical-analysis-surface.md), [0029](../adrs/0029-advisory-recommendation-boundary.md), [0045](../adrs/0045-candlestick-pattern-span-delivery.md), [0048](../adrs/0048-classical-chart-pattern-detection.md), [0084](../adrs/0084-market-structure-as-distinct-trend-read.md), [0099](../adrs/0099-user-drawing-readback-and-advisory-positions.md), ADR-0109 (from 0118). New **ADR-0110 — Checklist trade plan replaces fused conviction** (phase 0).
 > **Research basis:** [research/2026-12-lean-refocus-best-practices.md](../research/2026-12-lean-refocus-best-practices.md) §2, §3.
 

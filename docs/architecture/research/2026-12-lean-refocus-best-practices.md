@@ -1,6 +1,6 @@
 # Research notes — best practices for a discretionary crypto chart-analysis + position-risk cockpit (2026-12-13)
 
-Supporting [Plan 0118](../plans/0118-lean-refocus-prune.md) and [Plan 0119](../plans/0119-classical-charting-methodology.md). Web research; primary sources (exchange documentation, library documentation, papers) preferred; practitioner material flagged.
+Supporting [Plan 0118](../plans/done/0118-lean-refocus-prune.md) and [Plan 0119](../plans/0119-classical-charting-methodology.md). Web research; primary sources (exchange documentation, library documentation, papers) preferred; practitioner material flagged.
 
 ## 1. Position risk
 
