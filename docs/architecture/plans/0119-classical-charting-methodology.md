@@ -194,8 +194,8 @@ The orphaned `SectorMomentum` and `ConstituentReturn` types in `analysis/types.p
 | phase | owner | state | commit |
 |---|---|---|---|
 | 0: Acquisition: captions, stills, manifest | dev | done 2026-12-13 | 397a8c0; private repo a819d58..c91a2ec |
-| 1: Reading the foundation | architect | done 2026-12-13 | committed with this row; private repo e185184, b7d8ac6, 62f12e3 |
-| 2: Reading the walkthroughs | architect | not started |  |
+| 1: Reading the foundation | architect | done 2026-12-13 | f81784f; private repo e185184, b7d8ac6, 62f12e3 |
+| 2: Reading the walkthroughs | architect | done 2026-12-13 | committed with this row; private repo e361b78 |
 | 3: Human review of the digest | human | not started |  |
 | 4: ADR-0110 | architect | not started |  |
 | 5: Concept cards from the digest | skill-creator | not started |  |
@@ -217,6 +217,10 @@ _(Deviations from the plan, with the commit. Done-whens not satisfiable as state
 - Phase 1, reading done by subagents: Sonnet readers wrote the lesson notes (pilot of 15 checked against stills first), Opus agents wrote the theme digests and the cross-theme files from the notes only; the architect checked the verdict-driving sources (3:1 gate, stop at invalidation) against the native stills.
 - Phase 1, themes beyond the list: `indicators-volatility` and `position-management` added; rule kind `management` added to the note template mid-run, so notes from roughly the first 285 daily lessons carry management rules under other kinds (the position-management digest mined all notes).
 - Phase 1, two wisdom lessons were first read by sampling every other caption line; those notes were discarded and re-read in full. Reader-inferred management bullets were dropped at the theme step and are listed per theme.
+- Phase 2, walkthroughs: 4 read (Sonnet readers, a walkthrough addendum to the reader prompt: applications, not rules); each theme's `## In the walkthroughs` table gives every rule a verdict: 402 rules, 194 `confirms`, 60 `nuances`, 1 `contradicts` (double-bottom grading), 147 `not shown` (private repo e361b78).
+- Phase 2, verdict-driving rows: no walkthrough states a reward-to-risk ratio, so the 3:1 gate and the obstacle check are `not shown` (the gate rests on the phase 1 still check); stage analysis is `not shown`, so item 1's stage input rests on the foundation alone.
+- Phase 2, `conflicts.md` gains one `contradicts` entry and two owner questions raised by nuances: the moving average as the thesis level and stop (reported by four themes; affects item 6 and `stop_candidates`) and the label below a rising 200 SMA; 62 entries, 12 verdict-affecting.
+- Phase 2, files beyond the list: `_reader/walkthrough-addendum.md`, `_reader/verdict-prompt.md`, `_reader/process-prompt.md` (the prompts the run used).
 - Phase 0, runtime dependencies beyond yt-dlp and ffmpeg: `deno`, `yt-dlp-ejs`, `python-curl_cffi`, `whisper-cpp`, `ggml-vulkan` (all Arch official repos) and the whisper model file, all outside the repo.
 
 ### Close triggers
