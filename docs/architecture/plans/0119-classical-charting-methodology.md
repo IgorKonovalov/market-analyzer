@@ -1,6 +1,6 @@
 # 0119 — Lean refocus, part 2: classical-charting methodology (knowledge base, detectors, trade plan)
 
-> **Status:** draft
+> **Status:** in-progress (2026-12-13)
 > **Created:** 2026-12-13
 > **Owner skill(s):** dev (phase 0 acquisition tooling, phases 6–8), architect (phases 1–2 reading, phase 4 ADR), human (phase 3), skill-creator (phases 5, 9 — skill references in the private skills repo)
 > **Depends on:** [0118 — prune](done/0118-lean-refocus-prune.md) (positions store, `position_risk`, `chart-analyst` skill shell, clean chart).
@@ -185,7 +185,7 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 
 | phase | owner | state | commit |
 |---|---|---|---|
-| 0: Acquisition: captions, stills, manifest | dev | not started |  |
+| 0: Acquisition: captions, stills, manifest | dev | done 2026-12-13 | committed with this row; private repo a819d58..c91a2ec |
 | 1: Reading the foundation | architect | not started |  |
 | 2: Reading the walkthroughs | architect | not started |  |
 | 3: Human review of the digest | human | not started |  |
@@ -199,6 +199,13 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 ### Notes
 
 _(Deviations from the plan, with the commit. Done-whens not satisfiable as stated, and what was done instead. Followups noticed and not acted on. Resume notes while a phase is checkpointed. One line each. Empty is fine.)_
+
+- Phase 0, manifest: 527 items, 526 `ok`, 1 `unavailable` (private video); 7,398 stills on 1,063 contact sheets; re-run fetched 0; no video or audio left on disk (private repo c91a2ec).
+- Phase 0, captions: 416 auto, 12 manual, **98 local whisper.cpp transcripts** (`captions: whisper` in the manifest). YouTube's caption endpoint answered HTTP 429 for those 98 from every IP tried while their video downloads succeeded; their saved audio was transcribed locally (large-v3-turbo, greedy decoding) and deleted (private repo 05a70f0, eda8827, aea6da3).
+- Phase 0, whisper transcripts spell jargon phonetically (e.g. "Kijin Sen" for Kijun-sen) and are not cased like captions; a keyword search over `raw/` needs loose patterns for those 98 lessons.
+- Phase 0, stills rule extended: each kept still is also saved at native ≤720p beside the 640×360 sheet tiles, because tile text is unreadable (private repo ece931d).
+- Phase 0, files beyond the list: `knowledge/status.py` (read-only run status); fetcher modes `--captions-only`, `--transcribe`, repeatable `--proxy` (one paced worker per exit IP) and a transient `captions_pending` state, none left in the manifest (private repo 18b7e67..aea6da3).
+- Phase 0, runtime dependencies beyond yt-dlp and ffmpeg: `deno`, `yt-dlp-ejs`, `python-curl_cffi`, `whisper-cpp`, `ggml-vulkan` (all Arch official repos) and the whisper model file, all outside the repo.
 
 ### Close triggers
 
