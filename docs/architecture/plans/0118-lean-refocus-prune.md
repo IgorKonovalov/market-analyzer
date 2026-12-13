@@ -244,7 +244,7 @@ Commit order keeps the suite green at every step:
 | 0: Freeze and archive | architect | done (2026-12-13) | 2201058 |
 | 0b: Harness first: lean skills and CLAUDE.md | skill-creator | done (2026-12-13); deviations: no separate readings log, resume notes go under Notes; the two hooks are byte-identical copies, not ports; `skill-creator` is the `anthropic-skills:skill-creator` plugin plus `llm-skills`, not a project skill | LLM_Skills e36b817; plan row committed with this row |
 | 1: Delete the dead pillars | dev | not started |  |
-| 2: Salvage volatility and regime | dev | not started |  |
+| 2: Salvage volatility and regime | dev | done (2026-12-13), run before phase 1; deviations: `VolLevel` low/normal/high is a tercile of a new trailing ATR% percentile rank (bounds 100/3, 200/3), added beside the ported 2-state `VolState` quiet/volatile that feeds the regime label; new fixture `tests/fixtures/btcusdt_1d.json` (365 Binance 1d bars, 2025-06-14..2026-06-13, from the local cache); the byte-identity test against `forecast/` lives until phase 1 deletes `forecast/` | committed with this row |
 | 3: Positions store | dev | not started |  |
 | 4: Position risk | dev | not started |  |
 | 5: Data hygiene | dev | not started |  |
