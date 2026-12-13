@@ -199,8 +199,8 @@ The orphaned `SectorMomentum` and `ConstituentReturn` types in `analysis/types.p
 | 1: Reading the foundation | architect | done 2026-12-13 | f81784f; private repo e185184, b7d8ac6, 62f12e3 |
 | 2: Reading the walkthroughs | architect | done 2026-12-13 | ee5a55d; private repo e361b78 |
 | 3: Human review of the digest | human | done 2026-12-13 | 17211ab; private repo edbe581, 58b9ec9 |
-| 4: ADR-0110 | architect | done 2026-12-13 | committed with this row |
-| 5: Concept cards from the digest | skill-creator | not started |  |
+| 4: ADR-0110 | architect | done 2026-12-13 | 8fddab8 |
+| 5: Concept cards from the digest | skill-creator | done 2026-12-13 | committed with this row; private repo 5cbc949 |
 | 6: Detectors | dev | not started |  |
 | 7: Candlestick catalog | dev | not started |  |
 | 8: `trade_plan` and `position_risk.plan_checks` | dev | not started |  |
@@ -227,6 +227,11 @@ _(Deviations from the plan, with the commit. Done-whens not satisfiable as state
 - Phase 3, owner changes from the proposed defaults: MA flat threshold 1% per 10 bars (not 0.5%); stage MA 30w on 1w and 210 on 1d (plan bracket said 150); stop buffer 1% beyond the zone's far edge; blue-sky first target the 1.618 extension; regular divergence on OBV and RSI, OBV first; the 2-day time stop dropped; base rates qualitative only on cards. Plan brackets otherwise accepted as written: 2 prior tests, 2 closes, 3%, 1.5x volume, 3:1 gate, 2-3 watch band.
 - Phase 3, no still re-check in this session: the verdict-driving sources (3:1 gate, stop at invalidation) were checked against the stills in phase 1 and accepted as `verified`.
 - Phase 4, four verdict gaps the plan left open went to the owner, not guessed (see Amendments); ADR-0110 also records that `position_risk`'s existing `structure_minus_atr` stop rule stays an owner setting, while `stop_candidates` and `trade_plan` use the 1% zone-edge buffer.
+- Phase 5, cards: 58 concept cards plus an index; all 402 digest theme rules mapped, each to exactly one card; `coverage.md` gains the card column (527 rows; 2 without a card: the unavailable lesson and the one feeding no rule) (private repo 5cbc949).
+- Phase 5, method: the architect-session drew the card roster and cut one input bundle per card (rule blocks, walkthrough rows, parameter rows, conflict entries); eight writer subagents wrote from the bundles and the owner decisions only; a script checked rule-id coverage, source ids against the lesson notes, base-rate percentages and numbers absent from the bundle. Invented example prices (seven examples) were replaced by the digest's geometry; arithmetic derived from owner defaults (zone edges, the no-entry band) was kept and labelled.
+- Phase 5, no skill evals run (owner: skip); phase 9's done-whens test the wired skill. `SKILL.md` still says the cards do not exist yet; phase 9 rewires it.
+- Phase 5, open for the owner: R:R on the log or the linear measured move (owner set log for crypto measured moves; one rule says compute R:R on the conservative linear one); the inside-bar stop at the mother bar's or the inner bar's extreme; a 25-30% drawdown add trigger in `parameters.md` that the averaging-down conflict decision does not allow (the card follows the decision); one rule calls the loss of a wedge's higher low an exit, while ADR-0110 `exit` fires only on the invalidation close; descriptive frequencies (share of price inside the bands, value-area share) left off the cards as base-rate-like.
+- Phase 5, harness: `link.sh --check` fails on a missing `.claude/knowledge` link; the knowledge directory was added in phase 0 and never linked; skills links are intact.
 - Phase 0, runtime dependencies beyond yt-dlp and ffmpeg: `deno`, `yt-dlp-ejs`, `python-curl_cffi`, `whisper-cpp`, `ggml-vulkan` (all Arch official repos) and the whisper model file, all outside the repo.
 
 ### Close triggers
