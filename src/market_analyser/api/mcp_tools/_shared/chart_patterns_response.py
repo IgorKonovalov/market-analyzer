@@ -18,6 +18,8 @@ from datetime import datetime
 from typing import Any, Literal
 
 from market_analyser.analysis.chart_patterns import CHART_PATTERNS, detect_chart_patterns
+from market_analyser.analysis.levels import key_levels
+from market_analyser.analysis.measured_move import enrich_pattern_hits
 from market_analyser.analysis.types import ChartPatternHit
 from market_analyser.api.mcp_tools._validation import (
     _require_non_empty_symbol,
@@ -25,6 +27,7 @@ from market_analyser.api.mcp_tools._validation import (
     _require_supported_timeframe,
 )
 from market_analyser.data.provider import MarketDataProvider
+from market_analyser.data.types import Bar
 from market_analyser.events import ChartTrendlinesPayloadV1, EventBus, TrendlineSpec, TrendPoint
 
 _PATTERN_STATES = ("forming", "confirmed")
@@ -74,6 +77,13 @@ def _hit_trendlines(hits: list[ChartPatternHit]) -> list[TrendlineSpec]:
     return specs
 
 
+def _detect_and_enrich(bars: list[Bar]) -> list[ChartPatternHit]:
+    """Detect, then read each hit's trigger confirmation and obstacle as of
+    the last bar (Plan 0119)."""
+
+    return enrich_pattern_hits(detect_chart_patterns(bars), bars, key_levels(bars))
+
+
 async def _detect_chart_patterns_response(
     *,
     provider: MarketDataProvider,
@@ -112,7 +122,7 @@ async def _detect_chart_patterns_response(
     bars = await asyncio.to_thread(
         provider.get_ohlcv, symbol, timeframe, range_start, range_end, None
     )
-    hits = await asyncio.to_thread(detect_chart_patterns, list(bars))
+    hits = await asyncio.to_thread(_detect_and_enrich, list(bars))
     if patterns is not None:
         hits = [h for h in hits if h.pattern in patterns]
     if states is not None:

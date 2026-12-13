@@ -346,7 +346,7 @@ def test_detect_chart_patterns_rejects_bad_inputs() -> None:
     bus = EventBus()
     provider = _StubProvider(_bars_from_path(_HS_ANCHORS))
     with pytest.raises(ValueError, match="unknown patterns"):
-        _run_detect(bus, provider, patterns=["cup_and_handle"])
+        _run_detect(bus, provider, patterns=["diamond_top"])
     with pytest.raises(ValueError, match="unknown states"):
         _run_detect(bus, provider, states=["pending"])
     with pytest.raises(ValueError):

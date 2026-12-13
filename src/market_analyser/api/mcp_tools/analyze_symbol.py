@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -33,6 +34,7 @@ from market_analyser.api.mcp_tools._validation import (
 )
 from market_analyser.data.provider import MarketDataProvider
 from market_analyser.data.timeframes import supported_timeframes_label
+from market_analyser.data.types import Bar
 
 # Lookback units in days. Months/years are nominal fetch-window sizes, not
 # calendar-exact — they only bound how far back to read bars.
@@ -45,7 +47,16 @@ ANALYZE_SYMBOL_DESCRIPTION = (
     "MACD, Bollinger, ATR, ADX, Supertrend, plus trailing RSI/ATR percentiles), "
     "trailing support/resistance levels, any candlestick patterns on the most "
     "recent bars, and the active classical chart patterns (head & shoulders, "
-    "doubles, triangles, wedges — forming or freshly confirmed) still in play. "
+    "doubles, triples, triangles, wedges, rectangles, channels, broadening, "
+    "rounding, cup and handle, flags, pennants, high and tight — forming or "
+    "freshly confirmed) still in play, each with its horizontal trigger, "
+    "invalidation, log measured move, trigger confirmation and obstacle. Also "
+    "the classical-charting reads: stage 1-4 (1w / 1d), the moving-average "
+    "ladder (EMA 8 / SMA 20 / EMA 34 / SMA 50 / SMA 200), key levels with test "
+    "and polarity history and their retests, recent springs / upthrusts, the "
+    "two-level filter state, the band-width squeeze, recent bar signals, graded "
+    "double / triple divergences, RSI failure swings, the last 50/200 cross, the "
+    "first test of the SMA 50 / 200, and relative strength against BTC. "
     "Returns {snapshot, partial_reason, message, analyzed_at}: "
     "snapshot is null with partial_reason='no_bars' when nothing is cached for the "
     "symbol (backfill via get_ohlcv first). `lookback` is like 6mo/1y/30d/2w. Pass "
@@ -66,6 +77,22 @@ class AnalyzeSymbolResponse(BaseModel):
     partial_reason: Literal["no_bars"] | None
     message: str | None
     analyzed_at: datetime
+
+
+def benchmark_symbol(symbol: str) -> str | None:
+    """The BTC symbol on the same venue convention relative strength is read
+    against (``ETH-USD`` -> ``BTC-USD``, ``ETHUSDT`` -> ``BTCUSDT``), or
+    ``None`` for BTC itself or a symbol whose quote cannot be read."""
+
+    upper = symbol.upper()
+    if upper.startswith("BTC"):
+        return None
+    if "-" in upper:
+        return "BTC-" + upper.split("-", 1)[1]
+    for quote in ("USDT", "USDC", "USD"):
+        if upper.endswith(quote):
+            return "BTC" + quote
+    return None
 
 
 def _parse_lookback(lookback: str) -> timedelta:
@@ -110,7 +137,15 @@ async def _analyze_symbol_response(
             ),
             analyzed_at=now,
         )
-    snapshot = await asyncio.to_thread(condition_snapshot, list(bars), timeframe)
+    benchmark: tuple[str, Sequence[Bar]] | None = None
+    bench_symbol = benchmark_symbol(symbol)
+    if bench_symbol is not None:
+        bench_bars = await asyncio.to_thread(
+            provider.get_ohlcv, bench_symbol, timeframe, start, end, as_of
+        )
+        if bench_bars:
+            benchmark = (bench_symbol, list(bench_bars))
+    snapshot = await asyncio.to_thread(condition_snapshot, list(bars), timeframe, benchmark)
     return AnalyzeSymbolResponse(
         snapshot=snapshot, partial_reason=None, message=None, analyzed_at=now
     )
@@ -141,5 +176,6 @@ __all__ = [
     "ANALYZE_SYMBOL_DESCRIPTION",
     "AnalyzeSymbolResponse",
     "_analyze_symbol_response",
+    "benchmark_symbol",
     "register_analyze_symbol",
 ]

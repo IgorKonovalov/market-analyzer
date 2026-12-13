@@ -29,6 +29,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from market_analyser.analysis.types import FailureSwing, MaCross, MaTest
 from market_analyser.data.types import Bar
 
 
@@ -742,13 +743,196 @@ def _unwrap(value: float | None) -> float:
     return value
 
 
+# --------------------------------------------------------------------------- #
+# Plan 0119: failure swings, MA crosses, first MA test                         #
+# --------------------------------------------------------------------------- #
+
+RSI_OVERBOUGHT = 70.0
+RSI_OVERSOLD = 30.0
+FAILURE_SWING_PIVOT_WINDOW = 3
+CROSS_FAST = 50
+CROSS_SLOW = 200
+CROSS_BAKED_IN_PCT = 0.10  # price more than 10% from the cross level at the cross
+
+
+@dataclass(frozen=True)
+class SeriesPivot:
+    """A confirmed strict local extreme of a scalar series (knowable at
+    `bar_index + window`)."""
+
+    bar_index: int
+    value: float
+    kind: str  # "high" | "low"
+
+
+def series_pivots(series: Sequence[float | None], window: int) -> list[SeriesPivot]:
+    """Confirmed strict local extremes over a `window`-wide two-sided
+    neighbourhood; neighbourhoods with an undefined value are skipped."""
+
+    n = len(series)
+    pivots: list[SeriesPivot] = []
+    for j in range(window, n - window):
+        cur = series[j]
+        if cur is None:
+            continue
+        neighbours = [series[k] for k in (*range(j - window, j), *range(j + 1, j + window + 1))]
+        defined = [v for v in neighbours if v is not None]
+        if len(defined) != len(neighbours):
+            continue
+        if cur > max(defined):
+            pivots.append(SeriesPivot(bar_index=j, value=cur, kind="high"))
+        if cur < min(defined):
+            pivots.append(SeriesPivot(bar_index=j, value=cur, kind="low"))
+    return pivots
+
+
+def _failure_swings_one_side(
+    bars: Sequence[Bar], series: Sequence[float | None], pivots: Sequence[SeriesPivot], top: bool
+) -> list[FailureSwing]:
+    extreme_kind, fail_kind = ("high", "low") if top else ("low", "high")
+    out: list[FailureSwing] = []
+    for a, first in enumerate(pivots):
+        in_zone = first.value >= RSI_OVERBOUGHT if top else first.value <= RSI_OVERSOLD
+        if first.kind != extreme_kind or not in_zone:
+            continue
+        fail = next((p for p in pivots[a + 1 :] if p.kind == fail_kind), None)
+        if fail is None:
+            continue
+        second = next(
+            (p for p in pivots if p.kind == extreme_kind and p.bar_index > fail.bar_index), None
+        )
+        if second is None:
+            continue
+        failed = second.value < RSI_OVERBOUGHT if top else second.value > RSI_OVERSOLD
+        if not failed:
+            continue
+        for k in range(second.bar_index + FAILURE_SWING_PIVOT_WINDOW, len(series)):
+            v = series[k]
+            if v is None:
+                continue
+            if (top and v >= RSI_OVERBOUGHT) or (not top and v <= RSI_OVERSOLD):
+                break  # back in the zone: the swing did not fail
+            if (top and v < fail.value) or (not top and v > fail.value):
+                out.append(
+                    FailureSwing(
+                        kind="bearish" if top else "bullish",
+                        bar_index=k,
+                        ts=bars[k].event_ts,
+                        first_extreme=first.value,
+                        second_extreme=second.value,
+                        fail_point=fail.value,
+                    )
+                )
+                break
+    return out
+
+
+def rsi_failure_swings(bars: Sequence[Bar], period: int = 14) -> list[FailureSwing]:
+    """RSI failure swings, ordered by the bar that broke the fail point.
+
+    Bearish (top): an RSI high in overbought, a swing low (the fail point), a
+    second high that fails to re-enter overbought, then RSI below the fail
+    point. Bullish mirrors at oversold. Each is emitted at its break bar; the
+    pivots it reads are confirmed by then."""
+
+    series = rsi([b.close for b in bars], period)
+    pivots = series_pivots(series, FAILURE_SWING_PIVOT_WINDOW)
+    hits = _failure_swings_one_side(bars, series, pivots, top=True)
+    hits += _failure_swings_one_side(bars, series, pivots, top=False)
+    hits.sort(key=lambda h: (h.bar_index, h.kind))
+    return hits
+
+
+def ma_crosses(
+    bars: Sequence[Bar], fast: int = CROSS_FAST, slow: int = CROSS_SLOW
+) -> list[MaCross]:
+    """Golden (fast SMA crosses above slow) and death (below) crosses, in bar
+    order, each flagged `baked_in` when the close was already more than the
+    baked-in default away from the cross level."""
+
+    closes = [b.close for b in bars]
+    f, s = sma(closes, fast), sma(closes, slow)
+    out: list[MaCross] = []
+    prev_sign = 0
+    for i in range(len(bars)):
+        fi, si = f[i], s[i]
+        if fi is None or si is None or fi == si:
+            continue
+        sign = 1 if fi > si else -1
+        if prev_sign != 0 and sign != prev_sign:
+            distance = abs(closes[i] - si) / si
+            out.append(
+                MaCross(
+                    kind="golden" if sign > 0 else "death",
+                    bar_index=i,
+                    ts=bars[i].event_ts,
+                    level=si,
+                    close_distance_pct=distance,
+                    baked_in=distance > CROSS_BAKED_IN_PCT,
+                )
+            )
+        prev_sign = sign
+    return out
+
+
+def first_ma_test(bars: Sequence[Bar], period: int) -> MaTest | None:
+    """The first test of the SMA(`period`) after the latest close across it.
+
+    A close above (below) after a close at or below (above) is the cross; the
+    first later bar whose low (high) reaches the average is the test; it held
+    when that bar closed back on the cross side."""
+
+    closes = [b.close for b in bars]
+    ma = sma(closes, period)
+    cross: int | None = None
+    for i in range(len(bars) - 1, 0, -1):
+        cur, prev = ma[i], ma[i - 1]
+        if cur is None or prev is None:
+            break
+        if (closes[i] > cur) != (closes[i - 1] > prev):
+            cross = i
+            break
+    if cross is None:
+        return None
+    above = closes[cross] > _unwrap(ma[cross])
+    for k in range(cross + 1, len(bars)):
+        level = _unwrap(ma[k])
+        touched = bars[k].low <= level if above else bars[k].high >= level
+        if touched:
+            held = closes[k] > level if above else closes[k] < level
+            return MaTest(
+                period=period,
+                side="above" if above else "below",
+                cross_index=cross,
+                cross_ts=bars[cross].event_ts,
+                test_index=k,
+                test_ts=bars[k].event_ts,
+                outcome="held" if held else "failed",
+            )
+    return MaTest(
+        period=period,
+        side="above" if above else "below",
+        cross_index=cross,
+        cross_ts=bars[cross].event_ts,
+        test_index=None,
+        test_ts=None,
+        outcome="pending",
+    )
+
+
 __all__ = [
+    "CROSS_BAKED_IN_PCT",
+    "CROSS_FAST",
+    "CROSS_SLOW",
+    "RSI_OVERBOUGHT",
+    "RSI_OVERSOLD",
     "AdxValue",
     "BollingerValue",
     "DonchianValue",
     "IchimokuValue",
     "KeltnerValue",
     "MacdValue",
+    "SeriesPivot",
     "StochasticValue",
     "SupertrendValue",
     "adx",
@@ -758,11 +942,15 @@ __all__ = [
     "cci",
     "donchian",
     "ema",
+    "first_ma_test",
     "ichimoku",
     "keltner",
+    "ma_crosses",
     "macd",
     "roc",
     "rsi",
+    "rsi_failure_swings",
+    "series_pivots",
     "sma",
     "stochastic",
     "stochastic_rsi",

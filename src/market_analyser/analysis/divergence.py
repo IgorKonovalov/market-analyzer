@@ -24,7 +24,14 @@ from typing import Literal, get_args
 from market_analyser.analysis import indicators as ind
 from market_analyser.analysis import volume as vol
 from market_analyser.analysis.levels import swing_pivots
-from market_analyser.analysis.types import Divergence, DivergenceKind, Pivot, PivotPoint
+from market_analyser.analysis.two_level_filter import close_pivots
+from market_analyser.analysis.types import (
+    Divergence,
+    DivergenceKind,
+    GradedDivergence,
+    Pivot,
+    PivotPoint,
+)
 from market_analyser.data.types import Bar
 
 Oscillator = Literal["rsi", "macd_hist", "obv", "mfi"]
@@ -222,10 +229,153 @@ def detect_divergences(
     return results
 
 
+# --------------------------------------------------------------------------- #
+# Plan 0119: graded double / triple divergence on close pivots                  #
+# --------------------------------------------------------------------------- #
+
+GradedOscillator = Literal["rsi", "obv"]
+GRADED_LOOKBACK = 120  # pivots inside the trailing this-many bars form a chain
+GRADED_PIVOT_WINDOW = 3
+MERGE_BARS = 5  # same-kind close pivots closer than this are one swing
+EQUAL_PRICE_PCT = 0.005  # "equal" highs / lows: within 0.5% of price
+EQUAL_OSC_RANGE_PCT = 0.02  # "equal" oscillator: within 2% of its window range
+
+# (pivot kind, price direction, oscillator direction) -> (kind, grade).
+_GRADES: dict[tuple[str, int, int], tuple[DivergenceKind, Literal["strong", "medium", "weak"]]] = {
+    ("high", 1, -1): ("regular_bearish", "strong"),
+    ("high", 0, -1): ("regular_bearish", "medium"),
+    ("high", 1, 0): ("regular_bearish", "weak"),
+    ("high", -1, 1): ("hidden_bearish", "strong"),
+    ("high", 0, 1): ("hidden_bearish", "medium"),
+    ("high", -1, 0): ("hidden_bearish", "weak"),
+    ("low", -1, 1): ("regular_bullish", "strong"),
+    ("low", 0, 1): ("regular_bullish", "medium"),
+    ("low", -1, 0): ("regular_bullish", "weak"),
+    ("low", 1, -1): ("hidden_bullish", "strong"),
+    ("low", 0, -1): ("hidden_bullish", "medium"),
+    ("low", 1, 0): ("hidden_bullish", "weak"),
+}
+
+
+def _merged(pivots: Sequence[Pivot]) -> list[Pivot]:
+    """Same-kind pivots closer than `MERGE_BARS` collapse to the more extreme."""
+
+    out: list[Pivot] = []
+    for p in pivots:
+        if out and p.bar_index - out[-1].bar_index < MERGE_BARS:
+            more = p.price > out[-1].price if p.kind == "high" else p.price < out[-1].price
+            if more:
+                out[-1] = p
+            continue
+        out.append(p)
+    return out
+
+
+def _osc_at(series: Sequence[float | None], j: int, kind: str) -> float | None:
+    window = [v for v in series[max(0, j - GRADED_PIVOT_WINDOW) : j + GRADED_PIVOT_WINDOW + 1]]
+    defined = [v for v in window if v is not None]
+    if not defined:
+        return None
+    return max(defined) if kind == "high" else min(defined)
+
+
+def _direction(delta: float, tolerance: float) -> int:
+    if delta > tolerance:
+        return 1
+    if delta < -tolerance:
+        return -1
+    return 0
+
+
+def _chain(
+    bars: Sequence[Bar],
+    oscillator: GradedOscillator,
+    series: Sequence[float | None],
+    pivots: Sequence[Pivot],
+    osc_range: float,
+) -> GradedDivergence | None:
+    values = [_osc_at(series, p.bar_index, p.kind) for p in pivots]
+    labels: list[tuple[DivergenceKind, Literal["strong", "medium", "weak"]] | None] = []
+    for k in range(1, len(pivots)):
+        o1, o2 = values[k - 1], values[k]
+        if o1 is None or o2 is None:
+            labels.append(None)
+            continue
+        p1, p2 = pivots[k - 1].price, pivots[k].price
+        price_dir = _direction(p2 - p1, EQUAL_PRICE_PCT * abs(p1))
+        osc_dir = _direction(o2 - o1, EQUAL_OSC_RANGE_PCT * osc_range)
+        label = _GRADES.get((pivots[k].kind, price_dir, osc_dir))
+        if label is not None and oscillator == "obv" and label[0].startswith("hidden"):
+            label = None  # hidden divergence is read on RSI only
+        labels.append(label)
+    if not labels or labels[-1] is None:
+        return None
+    kind, grade = labels[-1]
+    swings = 0
+    for label in reversed(labels):
+        if label is None or label[0] != kind:
+            break
+        swings += 1
+    chain = pivots[len(pivots) - 1 - swings :]
+    chain_values = values[len(pivots) - 1 - swings :]
+    return GradedDivergence(
+        oscillator=oscillator,
+        kind=kind,
+        swings=swings,
+        grade=grade,
+        price_pivots=[PivotPoint(ts=p.ts, price=p.price) for p in chain],
+        oscillator_pivots=[
+            PivotPoint(ts=p.ts, price=v)
+            for p, v in zip(chain, chain_values, strict=True)
+            if v is not None
+        ],
+        bar_index=pivots[-1].bar_index + GRADED_PIVOT_WINDOW,
+    )
+
+
+def graded_divergences(
+    bars: Sequence[Bar], oscillator: GradedOscillator = "obv"
+) -> list[GradedDivergence]:
+    """The divergence chain ending at the latest close-pivot high and low.
+
+    Price swings are close pivots (closely spaced ones merged), compared like
+    to like; the oscillator value at a swing is its extreme within the pivot
+    window. A chain counts successive pivot pairs with the same divergence
+    kind: 1 single, 2 double, 3 triple. Regular divergence on OBV and RSI,
+    hidden on RSI only. At most one hit per pivot kind, ordered by `bar_index`.
+    """
+
+    if oscillator not in ("rsi", "obv"):
+        raise ValueError(f"oscillator must be rsi or obv, got {oscillator!r}")
+    if not bars:
+        return []
+    series = _oscillator_series(bars, oscillator)
+    start = len(bars) - GRADED_LOOKBACK
+    recent = [v for v in series[max(0, start) :] if v is not None]
+    osc_range = (max(recent) - min(recent)) if recent else 0.0
+    pivots = [p for p in close_pivots(bars, GRADED_PIVOT_WINDOW) if p.bar_index >= start]
+    out: list[GradedDivergence] = []
+    for kind in ("high", "low"):
+        same = _merged([p for p in pivots if p.kind == kind])
+        if len(same) < 2:
+            continue
+        hit = _chain(bars, oscillator, series, same, osc_range)
+        if hit is not None:
+            out.append(hit)
+    out.sort(key=lambda d: (d.bar_index, d.kind))
+    return out
+
+
 __all__ = [
     "DIVERGENCE_LOOKBACK",
+    "EQUAL_OSC_RANGE_PCT",
+    "EQUAL_PRICE_PCT",
+    "GRADED_LOOKBACK",
+    "MERGE_BARS",
     "MIN_PIVOT_SEPARATION",
     "PIVOT_WINDOW",
+    "GradedOscillator",
     "Oscillator",
     "detect_divergences",
+    "graded_divergences",
 ]

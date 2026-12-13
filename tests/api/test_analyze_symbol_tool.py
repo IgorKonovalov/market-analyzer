@@ -31,6 +31,7 @@ from market_analyser.api.mcp_secret import load_or_generate_mcp_secret
 from market_analyser.api.mcp_tools.analyze_symbol import (
     _analyze_symbol_response,
     _parse_lookback,
+    benchmark_symbol,
 )
 from market_analyser.data.types import (
     Bar,
@@ -174,6 +175,68 @@ def test_happy_path_returns_full_snapshot() -> None:
     # list of typed hits, never an action/recommendation).
     assert isinstance(snap.active_patterns, list)
     assert resp.analyzed_at.tzinfo is not None  # UTC-aware provenance stamp
+
+
+@pytest.mark.parametrize(
+    ("symbol", "benchmark"),
+    [
+        ("ETH-USD", "BTC-USD"),
+        ("ETHUSDT", "BTCUSDT"),
+        ("SOLUSDC", "BTCUSDC"),
+        ("BTC-USD", None),
+        ("BTCUSDT", None),
+        ("AAPL", None),
+    ],
+)
+def test_benchmark_symbol_follows_the_quote_convention(symbol: str, benchmark: str | None) -> None:
+    assert benchmark_symbol(symbol) == benchmark
+
+
+class _WithBenchmark(_SeededProvider):
+    """Serves the seeded symbol plus a flat BTC-USD series on the same bars."""
+
+    def get_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str,
+        start: datetime,
+        end: datetime,
+        as_of: datetime | None = None,
+    ) -> Sequence[Bar]:
+        if symbol == "BTC-USD":
+            return [
+                b.model_copy(
+                    update={
+                        "symbol": "BTC-USD",
+                        "open": 100.0,
+                        "high": 100.0,
+                        "low": 100.0,
+                        "close": 100.0,
+                    }
+                )
+                for b in self._bars
+            ]
+        return super().get_ohlcv(symbol, timeframe, start, end, as_of)
+
+
+def test_relative_strength_reads_the_btc_benchmark() -> None:
+    seeded = [b.model_copy(update={"symbol": "ETH-USD"}) for b in _seed_bars()]
+    resp = asyncio.run(
+        _analyze_symbol_response(
+            provider=_WithBenchmark(seeded),
+            symbol="ETH-USD",
+            timeframe="1d",
+            lookback="6mo",
+            as_of=None,
+        )
+    )
+
+    assert resp.snapshot is not None
+    rs = resp.snapshot.relative_strength
+    assert rs is not None
+    assert rs.benchmark == "BTC-USD"
+    # A flat 100 benchmark: the ratio is the last close over 100.
+    assert rs.ratio == pytest.approx(seeded[-1].close / 100.0)
 
 
 def test_as_of_replay_truncates_without_future_leak() -> None:

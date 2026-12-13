@@ -124,6 +124,93 @@ class LineSeg(BaseModel):
     role: Literal["neckline", "upper_trendline", "lower_trendline", "projection", "base"]
 
 
+BreakDirection = Literal["up", "down"]
+Slope = Literal["rising", "falling", "flat"]
+
+
+class Zone(BaseModel):
+    """A horizontal level drawn as a zone, not a line (Plan 0119).
+
+    `level` is the representative price; `low` / `high` the zone edges. Breaks,
+    retests and stops are measured from the edges, never from `level`, so a wick
+    into the zone is not a break."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    level: float
+    low: float
+    high: float
+
+
+class BreakConfirmation(BaseModel):
+    """The confirmation read of one break of a `Zone` (Plan 0119, `confirmation.py`).
+
+    `state` is ``confirmed`` once a close sits beyond the zone edge in
+    `direction` (a wick never counts), ``pending`` while no close has, and
+    ``failed`` when a close beyond was followed by a close back inside the zone.
+    The other filters are reported beside it, never folded into `state`:
+    `closes_beyond` consecutive closes from the break bar (`two_closes` when it
+    reached the N-closes default), `pct_beyond` the furthest close past the
+    level as a fraction (`pct_filter` when it reached the percent default),
+    `volume_ratio` the break bar's volume over the prior-window mean
+    (`volume_confirmed` at the ratio default) and `move_pct` the furthest
+    excursion past the level since the break (`failed_move` when it stayed under
+    the failed-breakout default). Facts only, never a call."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    direction: BreakDirection
+    zone: Zone
+    state: Literal["confirmed", "pending", "failed"]
+    break_index: int | None
+    break_ts: datetime | None
+    failed_index: int | None
+    failed_ts: datetime | None
+    closes_beyond: int
+    two_closes: bool
+    pct_beyond: float | None
+    pct_filter: bool
+    volume_ratio: float | None
+    volume_confirmed: bool
+    move_pct: float | None
+    failed_move: bool
+
+
+class MeasuredMove(BaseModel):
+    """A measured-move projection from a pattern's horizontal trigger (Plan 0119).
+
+    `basis` is ``height`` (the pattern height) or ``pole`` (a flag's pole).
+    `target_log` projects the same *ratio* the pattern spans (crypto default),
+    `target_linear` the same *distance*; both start at `trigger`. Geometry,
+    never advice."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    basis: Literal["height", "pole"]
+    direction: Literal["bullish", "bearish"]
+    trigger: float
+    height: float
+    target_log: float
+    target_linear: float
+
+
+class TargetRead(BaseModel):
+    """First and second target after the obstacle check (Plan 0119).
+
+    `first_target` is the measured move capped by `obstacle`, the first
+    qualifying level between the entry and the projection; `second_target` is
+    the uncapped move when it was capped. With no measured move it is the
+    nearest level in the trade's direction (`basis="structure"`), and with
+    neither, the 1.618 extension of the last swing (`basis="extension"`)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    basis: Literal["measured_move", "structure", "extension"]
+    first_target: float
+    second_target: float | None
+    obstacle: float | None
+
+
 class ChartPatternHit(BaseModel):
     """A classical chart pattern detected over confirmed swing pivots
     (Plan 0052, ADR-0048).
@@ -153,6 +240,16 @@ class ChartPatternHit(BaseModel):
     lines: list[LineSeg]
     target: float | None
     strength: float
+    # Plan 0119: the horizontal level whose close confirms the hit's direction,
+    # the level whose close kills it, and the pattern height (or flag pole).
+    trigger_level: float | None = None
+    invalidation: float | None = None
+    height: float | None = None
+    measured_move: MeasuredMove | None = None
+    # Filled by `measured_move.enrich_pattern_hits` as of the series end; the
+    # detector leaves them unset so a hit stays a fact about its own bar.
+    confirmation: BreakConfirmation | None = None
+    obstacle: float | None = None
 
 
 class Trend(StrEnum):
@@ -428,6 +525,291 @@ class MarketStructure(BaseModel):
     events: list[StructureEvent]
 
 
+class KeyLevel(BaseModel):
+    """A key horizontal level with its test and polarity history (Plan 0119).
+
+    A level qualifies with `tests` >= the separate-test default (tests at least
+    the separation default apart with an ATR excursion between them) or with a
+    polarity flip. `role` is where the last close sits against the zone:
+    ``support`` above it, ``resistance`` below it, ``inside`` within it.
+    `last_test_outcome` is ``broken`` when a close beyond the far edge followed
+    the last test, ``held`` otherwise. `failed_breaks` counts closes beyond an
+    edge that came back inside within the false-break window; `chopped` flags a
+    level past the attempts default. Facts only."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    zone: Zone
+    tests: int
+    test_ts: list[datetime]
+    polarity_flips: int
+    role: Literal["support", "resistance", "inside"]
+    last_test_ts: datetime
+    last_test_outcome: Literal["held", "broken"]
+    failed_breaks: int
+    chopped: bool
+
+
+class Retest(BaseModel):
+    """The retest of a broken zone (Plan 0119, `retest.py`).
+
+    A ``throwback`` is the bullish retest of broken resistance from above, a
+    ``pullback`` the bearish retest of lost support from below. `outcome` is
+    ``none`` before price returns to the zone, ``pending`` while it sits in it,
+    ``held`` once a close leaves it again in the break direction and
+    ``failed`` once a close crosses the far edge. `with_trend` is whether the
+    trend filter (the SMA 200 slope) agrees with the retest's side, ``None``
+    when the SMA is undefined."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["throwback", "pullback"]
+    zone: Zone
+    break_index: int
+    break_ts: datetime
+    touch_index: int | None
+    touch_ts: datetime | None
+    outcome: Literal["none", "pending", "held", "failed"]
+    resolved_index: int | None
+    resolved_ts: datetime | None
+    with_trend: bool | None
+
+
+class FalseBreak(BaseModel):
+    """A failed break of a zone, read as a signal the other way (Plan 0119).
+
+    A ``spring`` pokes below the zone and is recaptured (a close back at or
+    above its low) within the window; an ``upthrust`` mirrors above. `stop` is
+    the recaptured edge plus the stop buffer, `wide_stop` the sweep extreme
+    plus the buffer. `heavy_poke` flags poke volume at or above the ratio
+    default (reported, never a gate). Facts only."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["spring", "upthrust"]
+    direction: Direction
+    zone: Zone
+    poke_index: int
+    poke_ts: datetime
+    recapture_index: int
+    recapture_ts: datetime
+    sweep_extreme: float
+    poke_volume_ratio: float | None
+    heavy_poke: bool
+    stop: float
+    wide_stop: float
+
+
+class TwoLevelFilter(BaseModel):
+    """The two-level filter state machine (Plan 0119, `two_level_filter.py`).
+
+    A diagonal break of the trendline only `armed` the setup; the close
+    through the horizontal (the last lower high for ``bullish``, the last
+    higher low for ``bearish``) `confirmed` it; a close back through the
+    trendline (armed) or the horizontal (confirmed) `failed` it. ``idle`` is a
+    line with no break yet. Pivots are close pivots, timestamped at the bar
+    that confirms them."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    direction: Literal["bullish", "bearish"]
+    state: Literal["idle", "armed", "confirmed", "failed"]
+    trendline: LineSeg
+    touches: int
+    horizontal_level: float
+    horizontal_ts: datetime
+    armed_index: int | None
+    armed_ts: datetime | None
+    confirmed_index: int | None
+    confirmed_ts: datetime | None
+    failed_index: int | None
+    failed_ts: datetime | None
+
+
+class StageRead(BaseModel):
+    """Stage 1-4 around the stage moving average (Plan 0119, `stages.py`).
+
+    1 basing, 2 advancing, 3 topping, 4 declining. `slope` and
+    `slope_pct_per_10` describe the stage MA over the slope window; `since_ts`
+    is the first bar of the current stage run."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    stage: Literal[1, 2, 3, 4]
+    ma_period: int
+    ma_value: float
+    slope: Slope
+    slope_pct_per_10: float
+    close_above: bool
+    since_index: int
+    since_ts: datetime
+
+
+class MaLine(BaseModel):
+    """One moving average on the ladder: latest value, slope and where the
+    last close sits against it (`distance_pct` signed, close over MA)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    value: float
+    slope: Slope | None
+    distance_pct: float
+    price_above: bool
+
+
+class MaLadder(BaseModel):
+    """The moving-average ladder read (Plan 0119, `ma_ladder.py`).
+
+    `lines` in ladder order (EMA 8, SMA 20, EMA 34, SMA 50, SMA 200; undefined
+    ones omitted). `stack` is the fan order of EMA 8 / EMA 34 / SMA 50.
+    `fanned` when that order holds and both gaps widened over the fan window;
+    `flattening` when EMA 8 is flat or both gaps narrowed. `trend_state` is
+    the close against the SMA 200, `trend_tier` adds the SMA 50 tier (above
+    200 bullish, above 50 neutral, below 50 bearish). `short_cross` is the
+    EMA 8 / EMA 34 order. `nearest_support` / `nearest_resistance` are the
+    nearest MAs below / above the close, the trailing references."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    lines: list[MaLine]
+    stack: Literal["bullish", "bearish", "mixed"] | None
+    fanned: bool
+    flattening: bool
+    trend_state: Literal["uptrend", "downtrend"] | None
+    trend_tier: Literal["bullish", "neutral", "bearish"] | None
+    short_cross: Literal["bullish", "bearish"] | None
+    nearest_support: MaLine | None
+    nearest_resistance: MaLine | None
+
+
+class SqueezeRead(BaseModel):
+    """Bollinger band-width squeeze (Plan 0119, `squeeze.py`): `on` when the
+    latest band-width is the lowest of the trailing window; `percentile` is its
+    rank in that window; `last_on_ts` the latest bar the squeeze was on."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    bbw: float
+    window_low: float
+    percentile: float
+    on: bool
+    last_on_index: int | None
+    last_on_ts: datetime | None
+
+
+BarSignalKind = Literal[
+    "inside_bar",
+    "double_inside",
+    "double_inside_break",
+    "outside_bar",
+    "narrow_range",
+    "equilibrium",
+]
+
+
+class BarSignal(BaseModel):
+    """A bar-structure signal (Plan 0119, `bars.py`). `mother_high` /
+    `mother_low` bound the reference range (the mother bar of an inside run,
+    the run's range for equilibrium). `volume_hook` flags an inside bar whose
+    volume reached the hook ratio of its mother's."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: BarSignalKind
+    bar_index: int
+    ts: datetime
+    direction: Direction
+    mother_high: float
+    mother_low: float
+    volume_hook: bool = False
+
+
+class RelativeStrength(BaseModel):
+    """Symbol / benchmark close ratio on the same timeframe (Plan 0119).
+
+    `ratio_ma` is the ratio's moving average; `slope` its slope; `new_high` /
+    `new_low` whether the latest ratio is the extreme of the lookback."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    benchmark: str
+    ratio: float
+    ratio_ma: float | None
+    above_ma: bool | None
+    slope: Slope | None
+    new_high: bool
+    new_low: bool
+    lookback: int
+
+
+class GradedDivergence(BaseModel):
+    """A run of successive divergent close swings with a grade (Plan 0119).
+
+    `swings` counts successive divergent pivot pairs ending at the latest pivot
+    of that kind (1 single, 2 double, 3 triple). `grade` is the latest pair's:
+    ``strong`` price and oscillator go opposite ways, ``medium`` price equal,
+    ``weak`` oscillator equal. `price_pivots` are the chain's close pivots,
+    oldest first; `bar_index` the bar confirming the latest one."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    oscillator: Literal["rsi", "obv"]
+    kind: DivergenceKind
+    swings: int
+    grade: Literal["strong", "medium", "weak"]
+    price_pivots: list[PivotPoint]
+    oscillator_pivots: list[PivotPoint]
+    bar_index: int
+
+
+class FailureSwing(BaseModel):
+    """An RSI failure swing (Plan 0119): the second RSI extreme failed to re-enter
+    the zone and RSI then broke the fail point (the swing between the two)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["bullish", "bearish"]
+    bar_index: int
+    ts: datetime
+    first_extreme: float
+    second_extreme: float
+    fail_point: float
+
+
+class MaCross(BaseModel):
+    """A golden (``golden``) or death (``death``) cross of two SMAs (Plan 0119).
+    `baked_in` when the close sat further than the baked-in default from the
+    cross level on the cross bar."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["golden", "death"]
+    bar_index: int
+    ts: datetime
+    level: float
+    close_distance_pct: float
+    baked_in: bool
+
+
+class MaTest(BaseModel):
+    """The first test of a moving average after price crossed it (Plan 0119).
+
+    `side` is where price went at the cross (``above`` / ``below``). `outcome`
+    is ``pending`` before any bar reaches the MA again, ``held`` when the test
+    bar closed on the cross side, ``failed`` when it closed through."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    period: int
+    side: Literal["above", "below"]
+    cross_index: int
+    cross_ts: datetime
+    test_index: int | None
+    test_ts: datetime | None
+    outcome: Literal["pending", "held", "failed"]
+
+
 class PivotPoints(BaseModel):
     """Classic floor-trader / Camarilla / Woodie pivot levels (Plan 0092).
 
@@ -526,6 +908,16 @@ class ConditionSnapshot(BaseModel):
     never merged into it (the two may legitimately disagree). `nearest_fib_level`
     (Plan 0092) is the retracement level nearest the last close from the
     dominant-swing grid, or ``None`` when there is no dominant swing to anchor to.
+
+    Plan 0119 adds the classical-charting reads: `stage` (1-4 on the stage MA,
+    ``None`` off 1w / 1d), the `ma_ladder`, the `key_levels` nearest the close
+    with their `retests`, recent `false_breaks` (springs / upthrusts) of those
+    levels, the `two_level_filters` in each direction, the band-width
+    `squeeze`, recent `bar_signals`, the `graded_divergences` (OBV, then RSI),
+    recent RSI `failure_swings`, the `last_ma_cross` (50 / 200), the
+    `first_ma_tests` of the SMA 50 and 200, and `relative_strength` against
+    the BTC benchmark when its bars were supplied. `active_patterns` carry their
+    trigger's `confirmation` and `obstacle` as of the snapshot bar.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -545,6 +937,20 @@ class ConditionSnapshot(BaseModel):
     recent_divergences: list[Divergence]
     market_structure: MarketStructure  # ADR-0084: a distinct trend read beside `trend`
     nearest_fib_level: NearestFibLevel | None
+    # Plan 0119: the classical-charting reads (facts only, never a verdict).
+    stage: StageRead | None
+    ma_ladder: MaLadder
+    key_levels: list[KeyLevel]
+    retests: list[Retest]
+    false_breaks: list[FalseBreak]
+    two_level_filters: list[TwoLevelFilter]
+    squeeze: SqueezeRead | None
+    bar_signals: list[BarSignal]
+    graded_divergences: list[GradedDivergence]
+    failure_swings: list[FailureSwing]
+    last_ma_cross: MaCross | None
+    first_ma_tests: list[MaTest]
+    relative_strength: RelativeStrength | None
 
 
 class TimeframeView(BaseModel):
@@ -608,53 +1014,10 @@ class QualityScore(BaseModel):
     liquidity_note: str | None = None  # why the gate flagged/capped the name, if it did
 
 
-class ConstituentReturn(BaseModel):
-    """One constituent's trailing return inside a sector-rotation read (Plan 0102).
-
-    `return_pct` is the signed close-to-close percentage change over the requested
-    `lookback` window — the latest close against the close `lookback` bars earlier
-    (a +12.0 is a 12% gain). Trailing by construction — both closes sit at-or-before
-    the read's `as_of`. Conditions only — a raw return is a fact, never a call.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    symbol: str
-    return_pct: float
-
-
-class SectorMomentum(BaseModel):
-    """One crypto sector's equal-weighted momentum read (Plan 0102, ADR-0097).
-
-    `momentum` is the equal-weighted mean of the priced constituents' trailing
-    `return_pct` — every constituent is one voter (cap-weighting is a future
-    refinement, ADR-0097). It is ``None`` only when no constituent priced
-    (`n_priced == 0`): an honest "no read", never a fabricated 0. `n_priced` is how
-    many constituents had enough cached bars to compute a return; `complete` is
-    `n_priced >= MIN_PRICED_TO_RANK` (the skip-and-flag floor) — an incomplete sector
-    is reported but ranked below every complete one rather than silently mixed in.
-    `leaders` / `laggards` are the best- and worst-performing priced constituents
-    (disjoint; up to a small cap each), `skipped` the constituents with too few cached
-    bars or a fetch error. Conditions only — a rotation reading is a fact, never a
-    buy/sell call (ADR-0029).
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    sector: str
-    momentum: float | None  # equal-weight mean of constituent return_pct; None iff n_priced == 0
-    n_priced: int
-    complete: bool  # n_priced >= MIN_PRICED_TO_RANK
-    leaders: list[ConstituentReturn]  # best performers, return descending
-    laggards: list[ConstituentReturn]  # worst performers, return ascending
-    skipped: list[str]  # constituents with no cached bars / too short a history / a fetch error
-
-
 __all__ = [
     "AnchoredVwapValue",
     "ChartPatternHit",
     "ConditionSnapshot",
-    "ConstituentReturn",
     "CounterTrendBar",
     "CounterTrendVolume",
     "Direction",
@@ -673,7 +1036,6 @@ __all__ = [
     "PivotPoint",
     "PivotPoints",
     "QualityScore",
-    "SectorMomentum",
     "SmartVolumeHit",
     "StructureEvent",
     "StructureEventKind",

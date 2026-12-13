@@ -21,23 +21,39 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from market_analyser.analysis import indicators as ind
+from market_analyser.analysis.bars import detect_bar_signals
 from market_analyser.analysis.chart_patterns import (
     BREAKOUT_SCAN_MAX_BARS,
     detect_chart_patterns,
 )
-from market_analyser.analysis.divergence import Oscillator, detect_divergences
+from market_analyser.analysis.divergence import (
+    Oscillator,
+    detect_divergences,
+    graded_divergences,
+)
 from market_analyser.analysis.fibonacci import dominant_swing, fibonacci_retracement
-from market_analyser.analysis.levels import support_resistance_levels, swing_pivots
+from market_analyser.analysis.levels import key_levels, support_resistance_levels, swing_pivots
+from market_analyser.analysis.ma_ladder import ma_ladder
+from market_analyser.analysis.measured_move import enrich_pattern_hits
 from market_analyser.analysis.patterns import detect_patterns
+from market_analyser.analysis.relative_strength import relative_strength
+from market_analyser.analysis.retest import false_breaks, retest
+from market_analyser.analysis.squeeze import squeeze
+from market_analyser.analysis.stages import stage
 from market_analyser.analysis.structure import market_structure as compute_market_structure
+from market_analyser.analysis.two_level_filter import two_level_filter
 from market_analyser.analysis.types import (
     ChartPatternHit,
     ConditionSnapshot,
     Divergence,
+    FalseBreak,
+    KeyLevel,
     Level,
     MomentumStance,
     NearestFibLevel,
+    Retest,
     Trend,
+    TwoLevelFilter,
 )
 from market_analyser.analysis.volume import (
     accumulation_distribution,
@@ -76,6 +92,11 @@ ACTIVE_PATTERN_BARS = BREAKOUT_SCAN_MAX_BARS
 PERCENTILE_WINDOW = 90  # trailing window for rsi/atr percentile rank
 SR_PIVOT_WINDOW = 3  # bars on each side of a confirmed swing pivot
 SR_MAX_LEVELS = 5  # keep at most this many of the most recent levels per side
+# Plan 0119: key levels reported per side of the close, and the window in which
+# a signal bar (false break, bar signal, failure swing) counts as recent.
+KEY_LEVELS_PER_SIDE = 3
+RECENT_SIGNAL_BARS = 5
+FIRST_TEST_MA_PERIODS = (50, 200)
 
 
 def _last(series: Sequence[float | None]) -> float | None:
@@ -205,6 +226,49 @@ def _support_resistance(bars: Sequence[Bar]) -> dict[str, list[float]]:
     return {"support": recent_sup, "resistance": recent_res}
 
 
+def _nearest_key_levels(levels: Sequence[KeyLevel], close: float) -> list[KeyLevel]:
+    """The key levels framing the close: up to `KEY_LEVELS_PER_SIDE` below it
+    (nearest first by zone), every level whose zone holds it, and up to
+    `KEY_LEVELS_PER_SIDE` above; returned in price order."""
+
+    below = [lv for lv in levels if lv.zone.high < close][-KEY_LEVELS_PER_SIDE:]
+    inside = [lv for lv in levels if lv.zone.low <= close <= lv.zone.high]
+    above = [lv for lv in levels if lv.zone.low > close][:KEY_LEVELS_PER_SIDE]
+    return [*below, *inside, *above]
+
+
+def _level_retests(bars: Sequence[Bar], levels: Sequence[KeyLevel]) -> list[Retest]:
+    """For each level price has left, the retest of the break that left it:
+    up through a level now support, down through one now resistance. Searched
+    from the level's first test so a break before the level existed is not
+    read."""
+
+    index_of = {b.event_ts: i for i, b in enumerate(bars)}
+    out: list[Retest] = []
+    for lv in levels:
+        if lv.role == "inside":
+            continue
+        since = index_of.get(lv.test_ts[0], 0)
+        read = retest(bars, lv.zone, "up" if lv.role == "support" else "down", since)
+        if read is not None:
+            out.append(read)
+    return out
+
+
+def _recent_false_breaks(bars: Sequence[Bar], levels: Sequence[KeyLevel]) -> list[FalseBreak]:
+    cutoff = len(bars) - RECENT_SIGNAL_BARS
+    hits = [
+        fb for lv in levels for fb in false_breaks(bars, lv.zone) if fb.recapture_index >= cutoff
+    ]
+    hits.sort(key=lambda fb: (fb.recapture_index, fb.kind, fb.zone.level))
+    return hits
+
+
+def _two_level_filters(bars: Sequence[Bar]) -> list[TwoLevelFilter]:
+    reads = (two_level_filter(bars, "bullish"), two_level_filter(bars, "bearish"))
+    return [r for r in reads if r is not None]
+
+
 def _active_patterns(bars: Sequence[Bar]) -> list[ChartPatternHit]:
     """Classical chart patterns still in play at the snapshot bar (Plan 0052):
     hits whose completing/confirming `bar_index` falls within the trailing
@@ -271,10 +335,16 @@ def _nearest_levels(levels: Sequence[Level], close: float) -> tuple[Level | None
     return nearest_support, nearest_resistance
 
 
-def condition_snapshot(bars: Sequence[Bar], timeframe: str) -> ConditionSnapshot:
+def condition_snapshot(
+    bars: Sequence[Bar],
+    timeframe: str,
+    benchmark: tuple[str, Sequence[Bar]] | None = None,
+) -> ConditionSnapshot:
     """Compose indicators + patterns into a single trailing condition read.
 
     Requires at least one bar. `symbol`/`as_of` are taken from the last bar.
+    `benchmark` is the `(symbol, bars)` relative strength is read against (BTC
+    on the same timeframe); without it `relative_strength` is ``None``.
     """
 
     if not bars:
@@ -405,6 +475,12 @@ def condition_snapshot(bars: Sequence[Bar], timeframe: str) -> ConditionSnapshot
         support_resistance_levels(bars), closes[-1]
     )
 
+    all_key_levels = key_levels(bars)
+    framing_levels = _nearest_key_levels(all_key_levels, closes[-1])
+    recent_cutoff_signal = len(bars) - RECENT_SIGNAL_BARS
+    crosses = ind.ma_crosses(bars)
+    first_tests = [ind.first_ma_test(bars, period) for period in FIRST_TEST_MA_PERIODS]
+
     return ConditionSnapshot(
         symbol=bars[-1].symbol,
         timeframe=timeframe,
@@ -417,12 +493,29 @@ def condition_snapshot(bars: Sequence[Bar], timeframe: str) -> ConditionSnapshot
         nearest_support=nearest_support,
         nearest_resistance=nearest_resistance,
         recent_patterns=recent_patterns,
-        active_patterns=_active_patterns(bars),
+        active_patterns=enrich_pattern_hits(_active_patterns(bars), bars, all_key_levels),
         recent_divergences=_recent_divergences(bars),
         # ADR-0084: a second, distinct trend read reported BESIDE `trend`, never
         # merged into it — the `trend` field above is computed exactly as before.
         market_structure=compute_market_structure(bars),
         nearest_fib_level=_nearest_fib_level(bars, closes[-1]),
+        stage=stage(bars, timeframe),
+        ma_ladder=ma_ladder(bars),
+        key_levels=framing_levels,
+        retests=_level_retests(bars, framing_levels),
+        false_breaks=_recent_false_breaks(bars, framing_levels),
+        two_level_filters=_two_level_filters(bars),
+        squeeze=squeeze(bars),
+        bar_signals=[s for s in detect_bar_signals(bars) if s.bar_index >= recent_cutoff_signal],
+        graded_divergences=[*graded_divergences(bars, "obv"), *graded_divergences(bars, "rsi")],
+        failure_swings=[
+            f for f in ind.rsi_failure_swings(bars) if f.bar_index >= recent_cutoff_signal
+        ],
+        last_ma_cross=crosses[-1] if crosses else None,
+        first_ma_tests=[t for t in first_tests if t is not None],
+        relative_strength=(
+            relative_strength(bars, benchmark[1], benchmark[0]) if benchmark is not None else None
+        ),
     )
 
 

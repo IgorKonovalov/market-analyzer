@@ -409,6 +409,20 @@ def test_no_recommendation_field() -> None:
         "recent_divergences",  # Plan 0091: price↔oscillator divergences in play
         "market_structure",  # Plan 0092 / ADR-0084: distinct price-action trend read
         "nearest_fib_level",  # Plan 0092: nearest dominant-swing retracement level
+        # Plan 0119: classical-charting reads, facts only.
+        "stage",
+        "ma_ladder",
+        "key_levels",
+        "retests",
+        "false_breaks",
+        "two_level_filters",
+        "squeeze",
+        "bar_signals",
+        "graded_divergences",
+        "failure_swings",
+        "last_ma_cross",
+        "first_ma_tests",
+        "relative_strength",
     }
     # The analyst non-negotiable, pinned: no action/buy/sell field ever appears.
     assert not (fields & {"action", "signal", "recommendation", "buy", "sell"})

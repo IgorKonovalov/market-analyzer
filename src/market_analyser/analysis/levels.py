@@ -36,7 +36,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
 
-from market_analyser.analysis.types import Level, Pivot, PivotPoints
+from market_analyser.analysis.confirmation import ZONE_HALF_WIDTH_PCT, zone_around
+from market_analyser.analysis.indicators import atr
+from market_analyser.analysis.types import KeyLevel, Level, Pivot, PivotPoints
 from market_analyser.analysis.volume_profile import volume_profile
 from market_analyser.data.types import Bar
 
@@ -246,14 +248,130 @@ def pivot_points(bars: Sequence[Bar], method: PivotMethod = "floor") -> PivotPoi
     return PivotPoints(method=method, pivot=pivot, resistances=resistances, supports=supports)
 
 
+# --- Key levels (Plan 0119, checklist item 2) -------------------------------- #
+# A key level has >= 2 separate tests, or a polarity flip. A test is separate
+# from the previous one when it is >= 10 bars later and price moved >= 3x ATR(14)
+# away from the level between them; pokes without that reset are one test.
+KEY_LEVEL_MIN_TESTS = 2
+KEY_LEVEL_MIN_SEPARATION_BARS = 10
+KEY_LEVEL_EXCURSION_ATR = 3.0
+# Attempts per level: after two failed breaks the level is flagged chopped.
+KEY_LEVEL_CHOPPED_FAILED_BREAKS = 2
+# A close beyond an edge that comes back inside within this many bars is a
+# failed break (the false-break window).
+KEY_LEVEL_FAILED_BREAK_WINDOW = 3
+
+
+def _excursion(bars: Sequence[Bar], start: int, end: int, level: float) -> float:
+    """Furthest distance from `level` reached strictly between bars `start` and `end`."""
+
+    between = bars[start + 1 : end]
+    if not between:
+        return 0.0
+    return max(level - min(b.low for b in between), max(b.high for b in between) - level)
+
+
+def _failed_breaks(bars: Sequence[Bar], first: int, low: float, high: float) -> int:
+    count = 0
+    for i in range(max(first, 1), len(bars)):
+        close, prev = bars[i].close, bars[i - 1].close
+        window = bars[i + 1 : i + 1 + KEY_LEVEL_FAILED_BREAK_WINDOW]
+        broke_up = close > high >= prev and any(b.close <= high for b in window)
+        broke_down = close < low <= prev and any(b.close >= low for b in window)
+        if broke_up or broke_down:
+            count += 1
+    return count
+
+
+def key_levels(
+    bars: Sequence[Bar],
+    left: int = DEFAULT_PIVOT_LEFT,
+    right: int = DEFAULT_PIVOT_RIGHT,
+) -> list[KeyLevel]:
+    """Key horizontal levels over `bars`, ordered by zone level ascending.
+
+    Swing pivots of both kinds cluster into one zone when they sit within the
+    zone width (2 x the ±1% half-width) of the cluster's lowest pivot; a level
+    tested from both sides is one level. Each cluster's pivots, in bar order,
+    collapse into separate tests by the separation and excursion rules; a
+    change of tested side with a close through the zone between is a polarity
+    flip. Only clusters with enough tests or a flip are returned. Trailing:
+    pivots are confirmed pivots and every read stops at the last bar.
+    """
+
+    pivots = swing_pivots(bars, left=left, right=right)
+    if not pivots:
+        return []
+    atr_series = atr(bars)
+    last_close = bars[-1].close
+    out: list[KeyLevel] = []
+    for cluster in _cluster_pivots(pivots, 2.0 * ZONE_HALF_WIDTH_PCT):
+        ordered = sorted(cluster, key=lambda p: (p.bar_index, p.kind))
+        level = sum(p.price for p in ordered) / len(ordered)
+        zone = zone_around(level, min(p.price for p in ordered), max(p.price for p in ordered))
+        tests: list[Pivot] = [ordered[0]]
+        flips = 0
+        for p in ordered[1:]:
+            prev = tests[-1]
+            atr_now = atr_series[p.bar_index]
+            separated = p.bar_index - prev.bar_index >= KEY_LEVEL_MIN_SEPARATION_BARS
+            moved = (
+                atr_now is not None
+                and _excursion(bars, prev.bar_index, p.bar_index, level)
+                >= KEY_LEVEL_EXCURSION_ATR * atr_now
+            )
+            if not (separated and moved):
+                continue
+            between = bars[prev.bar_index + 1 : p.bar_index]
+            if prev.kind == "high" and p.kind == "low":
+                flips += any(b.close > zone.high for b in between)
+            elif prev.kind == "low" and p.kind == "high":
+                flips += any(b.close < zone.low for b in between)
+            tests.append(p)
+        if len(tests) < KEY_LEVEL_MIN_TESTS and flips == 0:
+            continue
+        last = ordered[-1]
+        after = bars[last.bar_index + 1 :]
+        if last.kind == "high":
+            broken = any(b.close > zone.high for b in after)
+        else:
+            broken = any(b.close < zone.low for b in after)
+        if last_close > zone.high:
+            role: Literal["support", "resistance", "inside"] = "support"
+        elif last_close < zone.low:
+            role = "resistance"
+        else:
+            role = "inside"
+        failed = _failed_breaks(bars, ordered[0].bar_index, zone.low, zone.high)
+        out.append(
+            KeyLevel(
+                zone=zone,
+                tests=len(tests),
+                test_ts=[t.ts for t in tests],
+                polarity_flips=flips,
+                role=role,
+                last_test_ts=last.ts,
+                last_test_outcome="broken" if broken else "held",
+                failed_breaks=failed,
+                chopped=failed >= KEY_LEVEL_CHOPPED_FAILED_BREAKS,
+            )
+        )
+    out.sort(key=lambda k: k.zone.level)
+    return out
+
+
 __all__ = [
     "CLUSTER_TOLERANCE_PCT",
     "DEFAULT_MAX_LEVELS",
     "DEFAULT_PIVOT_LEFT",
     "DEFAULT_PIVOT_RIGHT",
+    "KEY_LEVEL_EXCURSION_ATR",
+    "KEY_LEVEL_MIN_SEPARATION_BARS",
+    "KEY_LEVEL_MIN_TESTS",
     "TOUCH_STRENGTH_WEIGHT",
     "VOLUME_STRENGTH_WEIGHT",
     "PivotMethod",
+    "key_levels",
     "pivot_points",
     "support_resistance_levels",
     "swing_pivots",
