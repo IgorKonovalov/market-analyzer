@@ -6,9 +6,9 @@ One file per plan (`NNNN-<slug>.md`), authored by `architect`, implemented by th
 
 | # | Plan | Status | One line |
 |---|------|--------|----------|
-| 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | draft | Concept-card knowledge base first (captions + chart stills, private skills repo), then ADR-0110 (phase 4), detectors and checklist `trade_plan`. Builds on 0118 (closed). |
+| 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | draft | Knowledge base first: captions + chart stills read by the architect into a private digest, reviewed, then turned into skill cards; ADR-0110 (phase 4), detectors and checklist `trade_plan`. Builds on 0118 (closed). |
 
-Order: 0119 phases 0 → 8. Nothing else is in flight.
+Order: 0119 phases 0 → 9. Nothing else is in flight.
 
 ## Conventions
 
