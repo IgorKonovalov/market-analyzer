@@ -129,7 +129,7 @@ describe('registerNotificationHandlers', () => {
     expect(result).toEqual({ shown: true })
     expect(notificationInstances).toHaveLength(1)
     const instance = notificationInstances[0]
-    expect(instance.options).toEqual(PAYLOAD)
+    expect(instance.options).toEqual({ ...PAYLOAD, urgency: 'normal' })
     expect(instance.show).toHaveBeenCalledTimes(1)
 
     // Click focuses/restores the app (done-when (a), click half).
