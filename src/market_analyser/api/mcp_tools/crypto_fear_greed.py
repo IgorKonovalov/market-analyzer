@@ -21,6 +21,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict
 
+from market_analyser.data.metric_series import SERIES_FNG_VALUE, evidence_tier
 from market_analyser.data.provider import MarketDataProvider
 
 
@@ -55,6 +56,8 @@ def register_crypto_fear_greed(server: FastMCP, *, provider: MarketDataProvider)
             "published_at": sample.published_at.isoformat(),
             "queried_at": datetime.now(tz=UTC).isoformat(),
             "source": sample.source,
+            # Tier 4: the index follows returns, it does not lead them.
+            "evidence_tier": evidence_tier(SERIES_FNG_VALUE),
         }
 
 

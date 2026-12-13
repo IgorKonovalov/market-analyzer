@@ -19,6 +19,7 @@ enumerates series does so in a stable order.
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -59,6 +60,11 @@ class MetricSeriesSpec(BaseModel):
     description: str = Field(min_length=1)
     source: str = Field(min_length=1)
     cadence: str = Field(min_length=1)
+    # Evidence ranking for a 4h-1w crypto horizon (Plan 0118 research notes 4):
+    # 1 funding / open interest (downside-risk and fragility context), 2 MVRV (cycle
+    # badge), 3 prediction-market odds, 4 descriptive only (Fear & Greed, dominance,
+    # market cap).
+    evidence_tier: Literal[1, 2, 3, 4]
 
 
 class UnknownMetricSeriesError(ValueError):
@@ -121,24 +127,28 @@ _COINMETRICS_MVRV_CADENCE = (
 SERIES_REGISTRY: dict[str, MetricSeriesSpec] = {
     SERIES_FNG_VALUE: MetricSeriesSpec(
         series_id=SERIES_FNG_VALUE,
+        evidence_tier=4,
         description="Crypto Fear & Greed index (0-100), daily since 2018-02-01",
         source="alternative.me-fng",
         cadence="daily; full history backfillable in one keyless call (?limit=0)",
     ),
     SERIES_COINGECKO_BTC_DOMINANCE: MetricSeriesSpec(
         series_id=SERIES_COINGECKO_BTC_DOMINANCE,
+        evidence_tier=4,
         description="BTC dominance, percent of total crypto market cap (0-100)",
         source="coingecko",
         cadence=_ACCRUAL_CADENCE,
     ),
     SERIES_COINGECKO_TOTAL_MCAP_USD: MetricSeriesSpec(
         series_id=SERIES_COINGECKO_TOTAL_MCAP_USD,
+        evidence_tier=4,
         description="Total crypto market capitalization in USD",
         source="coingecko",
         cadence=_ACCRUAL_CADENCE,
     ),
     SERIES_BINANCE_FUNDING_RATE_BTCUSDT: MetricSeriesSpec(
         series_id=SERIES_BINANCE_FUNDING_RATE_BTCUSDT,
+        evidence_tier=1,
         description=(
             "Binance USDS-M perpetual funding rate for BTCUSDT, decimal per "
             "funding interval (e.g. 0.0001 = 1bp); history since 2019-09"
@@ -148,6 +158,7 @@ SERIES_REGISTRY: dict[str, MetricSeriesSpec] = {
     ),
     SERIES_BINANCE_FUNDING_RATE_ETHUSDT: MetricSeriesSpec(
         series_id=SERIES_BINANCE_FUNDING_RATE_ETHUSDT,
+        evidence_tier=1,
         description=(
             "Binance USDS-M perpetual funding rate for ETHUSDT, decimal per "
             "funding interval (e.g. 0.0001 = 1bp); history since 2019-11"
@@ -157,6 +168,7 @@ SERIES_REGISTRY: dict[str, MetricSeriesSpec] = {
     ),
     SERIES_BINANCE_OPEN_INTEREST_BTCUSDT: MetricSeriesSpec(
         series_id=SERIES_BINANCE_OPEN_INTEREST_BTCUSDT,
+        evidence_tier=1,
         description=(
             "Binance USDS-M perpetual open interest for BTCUSDT, in base-asset "
             "units (BTC); recorded from deployment, seeded by the ~30-day "
@@ -167,6 +179,7 @@ SERIES_REGISTRY: dict[str, MetricSeriesSpec] = {
     ),
     SERIES_BINANCE_OPEN_INTEREST_ETHUSDT: MetricSeriesSpec(
         series_id=SERIES_BINANCE_OPEN_INTEREST_ETHUSDT,
+        evidence_tier=1,
         description=(
             "Binance USDS-M perpetual open interest for ETHUSDT, in base-asset "
             "units (ETH); recorded from deployment, seeded by the ~30-day "
@@ -177,6 +190,7 @@ SERIES_REGISTRY: dict[str, MetricSeriesSpec] = {
     ),
     SERIES_COINMETRICS_BTC_MVRV: MetricSeriesSpec(
         series_id=SERIES_COINMETRICS_BTC_MVRV,
+        evidence_tier=2,
         description=(
             "Bitcoin MVRV (market value / realized value), CoinMetrics "
             "CapMVRVCur; daily, full history since 2011-12-29"
@@ -205,6 +219,11 @@ def get_series_spec(series_id: str) -> MetricSeriesSpec:
     return spec
 
 
+def evidence_tier(series_id: str) -> Literal[1, 2, 3, 4]:
+    """The evidence tier of a registered series (see `MetricSeriesSpec`)."""
+    return get_series_spec(series_id).evidence_tier
+
+
 def registered_series() -> tuple[str, ...]:
     """All registered series ids, sorted for deterministic enumeration."""
     return tuple(sorted(SERIES_REGISTRY))
@@ -223,6 +242,7 @@ __all__ = [
     "MetricPoint",
     "MetricSeriesSpec",
     "UnknownMetricSeriesError",
+    "evidence_tier",
     "get_series_spec",
     "is_registered",
     "registered_series",

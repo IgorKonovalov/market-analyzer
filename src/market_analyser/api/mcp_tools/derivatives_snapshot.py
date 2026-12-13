@@ -25,13 +25,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict, Field
 
 from market_analyser.data.metric_series import (
     MetricPoint,
+    evidence_tier,
     is_registered,
     registered_series,
 )
@@ -110,6 +111,9 @@ class DerivativesSnapshot(BaseModel):
     open_interest: float | None
     oi_delta_24h: float | None
     oi_delta_7d: float | None
+    # Funding and open interest are both tier 1 (downside-risk and fragility
+    # context, not direction); see `MetricSeriesSpec.evidence_tier`.
+    evidence_tier: Literal[1, 2, 3, 4]
 
 
 def _series_ids(symbol: str) -> tuple[str, str]:
@@ -172,6 +176,7 @@ def _build_snapshot(
     return DerivativesSnapshot(
         symbol=symbol,
         as_of=now,
+        evidence_tier=evidence_tier(funding_id),
         funding_rate=funding_rate,
         next_funding_ts=next_funding_ts,
         funding_mean_7d=funding_mean_7d,

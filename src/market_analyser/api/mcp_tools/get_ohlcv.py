@@ -27,7 +27,7 @@ from market_analyser.api.mcp_tools._validation import (
 )
 from market_analyser.data.backfill import BackfillCoordinator
 from market_analyser.data.provider import MarketDataProvider
-from market_analyser.data.timeframes import supported_timeframes_label
+from market_analyser.data.timeframes import source_resampled_from, supported_timeframes_label
 from market_analyser.data.types import Bar
 
 # Maximum bars returned inline in one page (ADR-0046). The harness caps each MCP
@@ -68,6 +68,8 @@ GET_OHLCV_DESCRIPTION = (
     "window holds more, partial_reason='too_large' and total_available/offset/"
     "returned tell you how to page (call again with offset=returned) — the cache "
     "still holds the whole window, only the reply is sliced. "
+    "source_resampled=true marks bars built from a finer native series (Coinbase "
+    "4h/1w/1mo are resampled from its 1h/1d), not the venue's own candles. "
     f"Live-mode only; supported timeframes: {supported_timeframes_label()}."
 )
 
@@ -122,6 +124,9 @@ def _paginate(
         total_available=total,
         offset=offset,
         returned=returned,
+        source_resampled=bool(bars)
+        and bars[0].source == "coinbase"
+        and source_resampled_from(bars[0].timeframe, "coinbase") is not None,
     )
 
 

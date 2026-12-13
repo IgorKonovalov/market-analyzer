@@ -49,6 +49,9 @@ class GetOhlcvResponse(BaseModel):
     total_available: int = 0
     offset: int = 0
     returned: int = 0
+    # True when the bars were built by resampling a finer native series (Coinbase
+    # has no native 4h/1w/1mo; ADR-0076), so they are not the venue's own candles.
+    source_resampled: bool = False
 
 
 class BackfillOhlcvResponse(BaseModel):

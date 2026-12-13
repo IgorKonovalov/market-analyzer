@@ -20,7 +20,7 @@ from typing import Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict
 
-from market_analyser.data.metric_series import registered_series
+from market_analyser.data.metric_series import evidence_tier, registered_series
 from market_analyser.persistence.repositories.metric_points import MetricPointsRepository
 
 # Maximum points returned inline in one page (ADR-0046). A serialized point is
@@ -61,6 +61,7 @@ class GetMetricSeriesResponse(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     series_id: str
+    evidence_tier: Literal[1, 2, 3, 4]
     points: list[MetricPointOut]
     partial_reason: Literal["too_large"] | None
     message: str | None
@@ -111,6 +112,7 @@ def _get_metric_series_response(
 
     return GetMetricSeriesResponse(
         series_id=series_id,
+        evidence_tier=evidence_tier(series_id),
         points=[MetricPointOut(ts=p.ts, value=p.value) for p in page],
         partial_reason=reason,
         message=message,

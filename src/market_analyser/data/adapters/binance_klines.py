@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -67,6 +68,7 @@ from market_analyser.data.errors import (
     UpstreamDataError,
     UpstreamUnavailableError,
 )
+from market_analyser.data.sources import SYMBOL_LIST_MAX_AGE
 from market_analyser.data.timeframes import bar_duration, timeframe_spec
 from market_analyser.data.types import Bar, Quote, SymbolInfo
 
@@ -167,17 +169,16 @@ class BinanceKlinesAdapter:
 
     `symbol_cache_path` is where the symbol set persists across sessions
     (wired by the composition root — `<data-dir>/binance_exchange_info.json`);
-    `None` keeps the set process-memoized only. **Stale-but-present beats
-    absent**: a cached set is used as-is with no TTL and no auto-refresh —
-    only `refresh_symbols()` (or a missing cache) reaches the network, so a
-    newly-listed pair misroutes to Yahoo (loud 404) until an explicit refresh,
-    the accepted Plan 0058 trade."""
+    `None` keeps the set process-memoized only. A cached set
+    older than `SYMBOL_LIST_MAX_AGE` is refetched on first use; a failed refetch keeps
+    the stale set (stale-but-present beats absent)."""
 
     def __init__(
         self,
         http_client: ResilientHttpClient | None = None,
         *,
         symbol_cache_path: Path | None = None,
+        wall_clock: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
     ) -> None:
         self._http = (
             http_client
@@ -191,6 +192,7 @@ class BinanceKlinesAdapter:
         )
         self._symbol_cache_path = symbol_cache_path
         self._symbols: frozenset[str] | None = None
+        self._wall_clock = wall_clock
 
     def is_known_symbol(self, symbol: str) -> bool:
         """Whether `symbol` is in the cached Binance symbol universe — the
@@ -198,24 +200,30 @@ class BinanceKlinesAdapter:
         return symbol.strip().upper() in self.known_symbols()
 
     def known_symbols(self) -> frozenset[str]:
-        """The cached `exchangeInfo` symbol set: process memo, else the cache
-        file (used as-is however stale — stale-but-present beats absent), else
-        one lazy fetch-and-persist. If that lazy fetch fails, the failure is
-        memoized as an **empty set for this process** (a warning is logged):
-        routing degrades to Yahoo-for-everything — loud 404s for
-        Binance-only symbols, the same failure shape as the plan's accepted
-        stale-set misroute — rather than failing every non-Binance request or
+        """The exchangeInfo symbol set: process memo, else the cache file while it is
+        younger than `SYMBOL_LIST_MAX_AGE`, else one fetch-and-persist. A failed
+        refresh keeps an older cached set (stale-but-present beats absent, a
+        warning is logged); with no cache at all the failure is memoized as an
+        **empty set for this process**, so routing skips Binance rather than
         re-probing a dead upstream per call. `refresh_symbols()` (or a process
         restart) recovers."""
         if self._symbols is not None:
             return self._symbols
         cached = self._load_cached_symbols()
-        if cached is not None:
-            self._symbols = cached
-            return cached
+        if cached is not None and self._wall_clock() - cached.fetched_at < SYMBOL_LIST_MAX_AGE:
+            self._symbols = cached.symbols
+            return cached.symbols
         try:
             return self.refresh_symbols()
         except UpstreamDataError as err:
+            if cached is not None:
+                _logger.warning(
+                    "binance: exchangeInfo refresh failed (%s); using the cached set from %s",
+                    type(err).__name__,
+                    cached.fetched_at.date().isoformat(),
+                )
+                self._symbols = cached.symbols
+                return cached.symbols
             _logger.warning(
                 "binance: exchangeInfo unavailable (%s) — no symbols will route to "
                 "Binance until refresh_symbols() succeeds or the process restarts",
@@ -271,7 +279,7 @@ class BinanceKlinesAdapter:
             for s in ranked
         ]
 
-    def _load_cached_symbols(self) -> frozenset[str] | None:
+    def _load_cached_symbols(self) -> ExchangeSymbolSet | None:
         """The persisted symbol set, or `None` when there is no cache file. A
         corrupt file is treated as absent (warned, then re-fetched) — it is
         not "present" in the stale-but-present sense."""
@@ -283,7 +291,7 @@ class BinanceKlinesAdapter:
         except ValueError:
             _logger.warning("binance: unreadable exchangeInfo cache at %s — refetching", path.name)
             return None
-        return cached.symbols
+        return cached
 
     def _persist_symbols(self, symbol_set: ExchangeSymbolSet) -> None:
         path = self._symbol_cache_path

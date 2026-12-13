@@ -23,7 +23,7 @@ provider (ADR-0007), so it is absent here.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol, runtime_checkable
 
 from market_analyser.data.metric_series import MetricPoint
@@ -34,6 +34,10 @@ from market_analyser.data.types import (
     Quote,
     SymbolInfo,
 )
+
+# How old a cached exchange symbol list (Binance exchangeInfo, Coinbase /products)
+# may get before routing refetches it; a new listing then routes within a week.
+SYMBOL_LIST_MAX_AGE = timedelta(days=7)
 
 
 @runtime_checkable

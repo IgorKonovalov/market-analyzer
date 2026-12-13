@@ -39,6 +39,9 @@ from market_analyser.data.sources import PredictionMarketSource
 # The default prediction-market source for this plan (ADR-0041). The registry seam
 # keeps it swappable — a later config could choose another source by name.
 _DEFAULT_SOURCE = "polymarket"
+# Prediction-market odds rank tier 3: calibrated in aggregate, weaker in thin
+# markets and for longshots (Plan 0118 research notes 4).
+_EVIDENCE_TIER = 3
 
 _MAX_SEARCH_LIMIT = 100
 
@@ -124,6 +127,7 @@ def register_prediction_market_tools(
             "count": len(markets),
             "queried_at": _now_iso(),
             "source": _DEFAULT_SOURCE,
+            "evidence_tier": _EVIDENCE_TIER,
             "error": None,
             "message": None,
         }
@@ -142,6 +146,7 @@ def register_prediction_market_tools(
             "market": market.model_dump(mode="json"),
             "queried_at": _now_iso(),
             "source": _DEFAULT_SOURCE,
+            "evidence_tier": _EVIDENCE_TIER,
             "error": None,
             "message": None,
         }
@@ -158,6 +163,7 @@ def _search_error(reason: str, err: Exception) -> dict[str, Any]:
         "count": None,
         "queried_at": _now_iso(),
         "source": _DEFAULT_SOURCE,
+        "evidence_tier": _EVIDENCE_TIER,
         "error": reason,
         "message": str(err),
     }
@@ -168,6 +174,7 @@ def _odds_error(reason: str, err: Exception) -> dict[str, Any]:
         "market": None,
         "queried_at": _now_iso(),
         "source": _DEFAULT_SOURCE,
+        "evidence_tier": _EVIDENCE_TIER,
         "error": reason,
         "message": str(err),
     }

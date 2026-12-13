@@ -47,6 +47,7 @@ from market_analyser.data.metric_series import (
     SERIES_COINGECKO_BTC_DOMINANCE,
     SERIES_COINMETRICS_BTC_MVRV,
     SERIES_FNG_VALUE,
+    evidence_tier,
 )
 from market_analyser.data.provider import MarketDataProvider
 from market_analyser.data.sources import MetricSeriesSource
@@ -125,6 +126,9 @@ class BtcCycleSnapshot(BaseModel):
     dominance_delta_30d: float | None
     mvrv: float | None
     mvrv_percentile: float | None
+    # Per-signal evidence tier (the snapshot mixes tiers): MVRV 2, F&G and
+    # dominance 4 (descriptive only).
+    evidence_tiers: dict[str, int]
 
 
 def _latest_and_deltas(
@@ -202,6 +206,11 @@ def _build_snapshot(
     today = now.date()
     return BtcCycleSnapshot(
         as_of=now,
+        evidence_tiers={
+            "mvrv": evidence_tier(SERIES_COINMETRICS_BTC_MVRV),
+            "fng": evidence_tier(SERIES_FNG_VALUE),
+            "btc_dominance": evidence_tier(SERIES_COINGECKO_BTC_DOMINANCE),
+        },
         days_since_halving=days_since_halving(today),
         days_to_next_halving_est=days_to_next_halving_est(today),
         next_halving_date_est=NEXT_HALVING_DATE_EST.isoformat(),

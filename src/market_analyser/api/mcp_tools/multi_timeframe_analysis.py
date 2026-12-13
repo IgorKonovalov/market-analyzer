@@ -39,10 +39,10 @@ from market_analyser.data.provider import MarketDataProvider
 from market_analyser.data.timeframes import max_history, supported_timeframes_label
 from market_analyser.data.types import Bar
 
-# Cadence-descending ladder (weekly → daily → 4h → 1h → 15m): the default the
-# plan names. A list (not a frozenset) so the alignment preserves a stable,
-# readable timeframe order.
-_DEFAULT_LADDER: list[str] = ["1w", "1d", "4h", "1h", "15m"]
+# Cadence-descending ladder (weekly → daily → 4h): the swing-trading frame; 1h and
+# 15m stay available on request. A list (not a frozenset) so the alignment keeps a
+# stable, readable timeframe order.
+_DEFAULT_LADDER: list[str] = ["1w", "1d", "4h"]
 
 # Fetch window for the unbounded cadences (daily, weekly), which have no
 # `max_history` cap — five years gives weekly ~260 bars and daily its full
@@ -56,7 +56,7 @@ MULTI_TIMEFRAME_DESCRIPTION = (
     "snapshot (null when nothing is cached for that timeframe — backfill via "
     "get_ohlcv first), alignment.dominant_trend is the trend held by the most "
     "timeframes, and alignment.agreement is the 0..1 fraction of available "
-    "timeframes that agree with it. Default ladder is weekly/daily/4h/1h/15m; "
+    "timeframes that agree with it. Default ladder is weekly/daily/4h; "
     "pass `timeframes` to override. Pass `as_of` (ISO datetime) for historical "
     "replay — each per-timeframe read is trailing, so no future bar leaks in. "
     f"Conditions only — never buy/sell advice. Supported timeframes: "
@@ -134,7 +134,7 @@ def register_multi_timeframe_analysis(server: FastMCP, *, provider: MarketDataPr
         timeframes: list[str] | None = None,
         as_of: datetime | None = None,
     ) -> MultiTimeframeAnalysisResponse:
-        # None -> the default weekly/daily/4h/1h/15m ladder (a fresh list, never a
+        # None -> the default weekly/daily/4h ladder (a fresh list, never a
         # shared mutable default); an explicit [] reaches the body and is rejected.
         ladder = list(_DEFAULT_LADDER) if timeframes is None else timeframes
         return await _multi_timeframe_response(
