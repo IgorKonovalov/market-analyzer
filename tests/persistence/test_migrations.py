@@ -2,13 +2,17 @@
 
 A broken migration locks users out of their data (per ADR-0006). Every
 migration must reverse cleanly — this is the test that catches "I forgot to
-implement `downgrade()`".
+implement `downgrade()`". The one deliberate exception is 0013 (Plan 0118): it
+drops the pruned pillars' tables and its `downgrade` raises. So the head-relative
+round trips stop at 0013, and the pre-prune steps are round-tripped below
+`_PRE_PRUNE_HEAD`, the last revision before it.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from sqlalchemy import Engine, inspect
@@ -21,6 +25,11 @@ from market_analyser.persistence.engine import (
 )
 from market_analyser.persistence.repository import BarRepository
 
+# The last revision before the irreversible 0013 prune; pre-prune downgrades are
+# round-tripped against this ceiling instead of `head`.
+_PRE_PRUNE_HEAD = "0012_listing_snapshots"
+_PRUNE_REVISION = "0013_drop_pruned_tables"
+
 
 def _alembic_config(engine: Engine) -> AlembicConfig:
     config = AlembicConfig()
@@ -30,13 +39,14 @@ def _alembic_config(engine: Engine) -> AlembicConfig:
 
 
 def test_migration_upgrades_and_downgrades_cleanly() -> None:
+    """The pre-prune chain round-trips to `base`; 0013 and later are pinned below."""
     engine = make_engine(":memory:")
     try:
         config = _alembic_config(engine)
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         inspector = inspect(engine)
         assert "bars" in inspector.get_table_names()
 
@@ -45,6 +55,84 @@ def test_migration_upgrades_and_downgrades_cleanly() -> None:
             command.downgrade(config, "base")
         inspector = inspect(engine)
         assert "bars" not in inspector.get_table_names()
+    finally:
+        engine.dispose()
+
+
+def test_head_schema_is_the_pruned_table_set() -> None:
+    """Plan 0118: head carries the surviving tables plus `positions` /
+    `account_settings` (0014); 0013 dropped every pruned pillar's table."""
+    engine = make_engine(":memory:")
+    try:
+        config = _alembic_config(engine)
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+        assert set(inspect(engine).get_table_names()) == {
+            "alembic_version",
+            "bars",
+            "annotations",
+            "metric_points",
+            "watches",
+            "alerts",
+            "positions",
+            "account_settings",
+        }
+    finally:
+        engine.dispose()
+
+
+def test_post_prune_migrations_are_reversible_down_to_the_prune() -> None:
+    """`upgrade head -> downgrade 0013 -> upgrade head` removes and restores what
+    0014 (`positions`, `account_settings`) and 0015 (`watches.state`) add, and
+    leaves the schema identical to the first upgrade."""
+    engine = make_engine(":memory:")
+    try:
+        config = _alembic_config(engine)
+
+        def snapshot() -> dict[str, set[str]]:
+            insp = inspect(engine)
+            return {t: {c["name"] for c in insp.get_columns(t)} for t in insp.get_table_names()}
+
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+        head_first = snapshot()
+        assert "state" in head_first["watches"]
+
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.downgrade(config, _PRUNE_REVISION)
+        expected_after_down = {t: set(cols) for t, cols in head_first.items()}
+        expected_after_down["watches"] = expected_after_down["watches"] - {"state"}
+        del expected_after_down["positions"]
+        del expected_after_down["account_settings"]
+        assert snapshot() == expected_after_down
+
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+        assert snapshot() == head_first
+    finally:
+        engine.dispose()
+
+
+def test_prune_migration_refuses_to_downgrade() -> None:
+    """0013 drops the pruned tables and their rows; its `downgrade` raises rather
+    than recreate empty tables."""
+    engine = make_engine(":memory:")
+    try:
+        config = _alembic_config(engine)
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, _PRUNE_REVISION)
+
+        with (
+            pytest.raises(NotImplementedError, match="not reversible"),
+            engine.begin() as connection,
+        ):
+            config.attributes["connection"] = connection
+            command.downgrade(config, _PRE_PRUNE_HEAD)
     finally:
         engine.dispose()
 
@@ -122,84 +210,6 @@ def test_annotations_table_has_expected_columns_and_index_after_upgrade() -> Non
         engine.dispose()
 
 
-def test_backtest_runs_table_has_expected_columns_and_indexes_after_upgrade() -> None:
-    """Plan 0008 phase 3: backtest_runs lands at head with the searchable
-    projection columns and the three planned indexes."""
-    engine = make_engine(":memory:")
-    try:
-        config = _alembic_config(engine)
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        inspector = inspect(engine)
-        assert "backtest_runs" in inspector.get_table_names()
-        columns = {c["name"] for c in inspector.get_columns("backtest_runs")}
-        assert columns == {
-            "run_id",
-            "strategy_id",
-            "strategy_version",
-            "symbol",
-            "timeframe",
-            "range_start",
-            "range_end",
-            "total_return",
-            "sharpe",
-            "max_drawdown",
-            "win_rate",
-            "trade_count",
-            "finished_at",
-            "artifact_path",
-            "engine_version",
-        }
-        index_names = {idx["name"] for idx in inspector.get_indexes("backtest_runs")}
-        assert {
-            "ix_backtest_runs_finished_at",
-            "ix_backtest_runs_symbol_timeframe",
-            "ix_backtest_runs_strategy_id",
-        } <= index_names
-    finally:
-        engine.dispose()
-
-
-def test_backtest_runs_migration_is_reversible_single_step() -> None:
-    """`upgrade head -> downgrade below 0003 -> upgrade head` leaves the schema
-    identical to the first upgrade (Plan 0008 phase 3 done-when §163). The
-    downgrade targets the explicit pre-backtest_runs revision because later
-    plans extended the chain past 0003 (Plan 0055), so `-1` no longer lands
-    there."""
-    engine = make_engine(":memory:")
-    try:
-        config = _alembic_config(engine)
-
-        def snapshot() -> dict[str, set[str]]:
-            insp = inspect(engine)
-            return {
-                table: {c["name"] for c in insp.get_columns(table)}
-                for table in insp.get_table_names()
-            }
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        head_first = snapshot()
-        assert "backtest_runs" in head_first
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.downgrade(config, "0002_annotations_table")
-        after_down = snapshot()
-        assert "backtest_runs" not in after_down
-        assert "annotations" in after_down  # other tables survive
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        head_second = snapshot()
-        assert head_first == head_second
-    finally:
-        engine.dispose()
-
-
 def test_metric_points_table_has_expected_columns_and_pk_after_upgrade() -> None:
     """Plan 0055 phase 1: `metric_points` lands at head with the ADR-0051 shape —
     (series_id, ts, value) and a composite (series_id, ts) primary key."""
@@ -244,6 +254,7 @@ def test_watches_and_alerts_tables_have_expected_columns_after_upgrade() -> None
             "last_state",
             "created_at",
             "note",  # Plan 0110 phase 1 (0010_watch_note)
+            "state",  # Plan 0118 phase 7 (0015_watch_state)
         }
         alert_columns = {c["name"] for c in inspector.get_columns("alerts")}
         assert alert_columns == {"id", "watch_id", "fired_at", "payload"}
@@ -254,10 +265,11 @@ def test_watches_and_alerts_tables_have_expected_columns_after_upgrade() -> None
 
 
 def test_watches_alerts_migration_is_reversible_single_step() -> None:
-    """`upgrade head -> downgrade 0004 -> upgrade head` removes and restores
+    """`upgrade 0012 -> downgrade 0004 -> upgrade 0012` removes and restores
     `watches`/`alerts` without disturbing the rest of the schema. (The target
     is the revision *below* 0005, not `-1`: Plan 0035 moved the chain's head
-    past 0005, so a head-relative step no longer lands on this migration.)"""
+    past 0005, so a head-relative step no longer lands on this migration. The
+    ceiling is the pre-prune head: 0013 cannot be stepped down through.)"""
     engine = make_engine(":memory:")
     try:
         config = _alembic_config(engine)
@@ -271,7 +283,7 @@ def test_watches_alerts_migration_is_reversible_single_step() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         head_first = snapshot()
         assert "watches" in head_first
         assert "alerts" in head_first
@@ -286,98 +298,9 @@ def test_watches_alerts_migration_is_reversible_single_step() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         head_second = snapshot()
         assert head_first == head_second
-    finally:
-        engine.dispose()
-
-
-def test_plan_0035_migrations_are_reversible_as_a_pair() -> None:
-    """`upgrade head -> downgrade 0005 -> upgrade head` removes and restores
-    the two Plan 0035 tables (`defi_tx`, 0006; `price_snapshots`, 0007)
-    without disturbing the rest of the schema. The target is the explicit
-    revision below the pair, not `-1` — head-relative steps break every time
-    a later plan moves the head."""
-    engine = make_engine(":memory:")
-    try:
-        config = _alembic_config(engine)
-
-        def snapshot() -> dict[str, set[str]]:
-            insp = inspect(engine)
-            return {
-                table: {c["name"] for c in insp.get_columns(table)}
-                for table in insp.get_table_names()
-            }
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        head_first = snapshot()
-        assert "defi_tx" in head_first
-        assert "price_snapshots" in head_first
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.downgrade(config, "0005_watches_alerts")
-        after_down = snapshot()
-        assert "defi_tx" not in after_down
-        assert "price_snapshots" not in after_down
-        assert "watches" in after_down  # other tables survive
-        assert "alerts" in after_down
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        head_second = snapshot()
-        assert head_first == head_second
-    finally:
-        engine.dispose()
-
-
-def test_advice_ledger_table_has_expected_columns_and_indexes_after_upgrade() -> None:
-    """Plan 0080 phase 1: `advice_ledger` lands at head with the ADR-0075 shape —
-    the call-identity + ticket columns, the nullable outcome columns the phase-3
-    scorer fills, and the symbol / outcome / created_at indexes."""
-    engine = make_engine(":memory:")
-    try:
-        config = _alembic_config(engine)
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        inspector = inspect(engine)
-        assert "advice_ledger" in inspector.get_table_names()
-        columns = {c["name"] for c in inspector.get_columns("advice_ledger")}
-        assert columns == {
-            "call_id",
-            "symbol",
-            "timeframe",
-            "strategy_id",
-            "as_of_bar_ts",
-            "horizon_bars",
-            "direction",
-            "entry_low",
-            "entry_high",
-            "stop",
-            "targets_json",
-            "conviction",
-            "forecast_prob",
-            "artifact_path",
-            "created_at",
-            "outcome_class",
-            "realized_return",
-            "realized_r",
-            "directional_correct",
-            "scored_at",
-        }
-        pk = inspector.get_pk_constraint("advice_ledger")
-        assert pk["constrained_columns"] == ["call_id"]
-        index_names = {idx["name"] for idx in inspector.get_indexes("advice_ledger")}
-        assert {
-            "ix_advice_ledger_symbol",
-            "ix_advice_ledger_outcome_class",
-            "ix_advice_ledger_created_at",
-        } <= index_names
     finally:
         engine.dispose()
 
@@ -444,7 +367,8 @@ def test_purge_migration_deletes_only_orphaned_yahoo_crypto_bars() -> None:
 
 def test_purge_migration_downgrade_leaves_schema_identical() -> None:
     """0009 is a one-way DATA purge, not a schema change — its `downgrade` is a
-    documented no-op. Descending from head to 0008 also passes through 0012 (which
+    documented no-op. Descending from the pre-prune head (0012; 0013 cannot be
+    stepped down through) to 0008 also passes through 0012 (which
     drops the Plan 0113 `listing_snapshots` table), 0011 (which drops the two Plan
     0099 position-watch tables), and 0010 (which drops `watches.note`), so the
     expected post-downgrade schema is head minus those; the 0009 step itself must
@@ -459,7 +383,7 @@ def test_purge_migration_downgrade_leaves_schema_identical() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         head_first = snapshot()
 
         with engine.begin() as connection:
@@ -475,15 +399,16 @@ def test_purge_migration_downgrade_leaves_schema_identical() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         assert snapshot() == head_first
     finally:
         engine.dispose()
 
 
 def test_watch_note_migration_is_reversible_single_step() -> None:
-    """`upgrade head -> downgrade 0009 -> upgrade head` drops and restores only
-    `watches.note` (Plan 0110 phase 1) — the rest of the schema is untouched."""
+    """`upgrade 0012 -> downgrade 0009 -> upgrade 0012` drops and restores only
+    `watches.note` (Plan 0110 phase 1) — the rest of the schema is untouched. The
+    ceiling is the pre-prune head: 0013 cannot be stepped down through."""
     engine = make_engine(":memory:")
     try:
         config = _alembic_config(engine)
@@ -493,7 +418,7 @@ def test_watch_note_migration_is_reversible_single_step() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         at_head = watch_columns()
         assert "note" in at_head
 
@@ -504,53 +429,16 @@ def test_watch_note_migration_is_reversible_single_step() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         assert watch_columns() == at_head
     finally:
         engine.dispose()
 
 
-def test_advice_ledger_migration_is_reversible_single_step() -> None:
-    """`upgrade head -> downgrade 0007 -> upgrade head` removes and restores
-    `advice_ledger` without disturbing the rest of the schema. The target is the
-    explicit revision below 0008, not `-1` — head-relative steps break the moment
-    a later plan moves the head."""
-    engine = make_engine(":memory:")
-    try:
-        config = _alembic_config(engine)
-
-        def snapshot() -> dict[str, set[str]]:
-            insp = inspect(engine)
-            return {
-                table: {c["name"] for c in insp.get_columns(table)}
-                for table in insp.get_table_names()
-            }
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        head_first = snapshot()
-        assert "advice_ledger" in head_first
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.downgrade(config, "0007_price_snapshots")
-        after_down = snapshot()
-        assert "advice_ledger" not in after_down
-        assert "price_snapshots" in after_down  # other tables survive
-
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-        head_second = snapshot()
-        assert head_first == head_second
-    finally:
-        engine.dispose()
-
-
 def test_metric_points_migration_is_reversible_single_step() -> None:
-    """`upgrade head -> downgrade below 0004 -> upgrade head` removes and
-    restores `metric_points` without disturbing the rest of the schema. The
+    """`upgrade 0012 -> downgrade below 0004 -> upgrade 0012` removes and
+    restores `metric_points` without disturbing the rest of the schema (the
+    ceiling is the pre-prune head: 0013 cannot be stepped down through). The
     downgrade targets the explicit pre-metric_points revision because Plan 0060
     extended the chain past 0004, so `-1` no longer lands there (the same
     adjustment the backtest_runs test needed when Plan 0055 extended the
@@ -568,7 +456,7 @@ def test_metric_points_migration_is_reversible_single_step() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         head_first = snapshot()
         assert "metric_points" in head_first
 
@@ -581,7 +469,7 @@ def test_metric_points_migration_is_reversible_single_step() -> None:
 
         with engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, _PRE_PRUNE_HEAD)
         head_second = snapshot()
         assert head_first == head_second
     finally:

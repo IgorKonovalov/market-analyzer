@@ -25,6 +25,7 @@ from market_analyser.data.sources import MetricSeriesSource
 def _spec(series_id: str) -> MetricSeriesSpec:
     return MetricSeriesSpec(
         series_id=series_id,
+        evidence_tier=4,
         description="test-only series",
         source="test",
         cadence="test",

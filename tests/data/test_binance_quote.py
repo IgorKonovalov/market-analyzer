@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +105,13 @@ def _static_response(status_code: int, body: bytes, headers: dict[str, str] | No
     return _Static()
 
 
+# The `fetched_at` every pre-written symbol-cache file carries, and an injected wall
+# clock one day later: the cached set is younger than `SYMBOL_LIST_MAX_AGE`, so
+# membership is file-only (Plan 0118 phase 5 refetches older sets).
+_CACHE_FETCHED_AT = datetime(2026, 6, 10, tzinfo=UTC)
+_FRESH_NOW = _CACHE_FETCHED_AT + timedelta(days=1)
+
+
 def _quote_adapter(
     monkeypatch: pytest.MonkeyPatch,
     transport: Any,
@@ -116,7 +123,9 @@ def _quote_adapter(
         source_name="binance-test", cache_ttl_seconds=0.0, max_retries=max_retries
     )
     monkeypatch.setattr(client, "_perform_request", transport)
-    return BinanceKlinesAdapter(http_client=client, symbol_cache_path=cache_path)
+    return BinanceKlinesAdapter(
+        http_client=client, symbol_cache_path=cache_path, wall_clock=lambda: _FRESH_NOW
+    )
 
 
 def _write_cache(path: Path, symbols: list[str]) -> None:
@@ -125,7 +134,7 @@ def _write_cache(path: Path, symbols: list[str]) -> None:
             {
                 "source": "binance",
                 "symbols": sorted(symbols),
-                "fetched_at": "2026-06-10T00:00:00+00:00",
+                "fetched_at": _CACHE_FETCHED_AT.isoformat(),
             },
         ),
         encoding="utf-8",

@@ -40,7 +40,7 @@ from market_analyser.persistence.engine import (
 from market_analyser.persistence.secrets import SECRETS_FILENAME, SecretsStore
 
 RENDERER_SECRET = "renderer-test-secret"
-ZERION_KEY = "zk_live_supersecret_value_0123456789"
+BINANCE_KEY = "bk_live_supersecret_value_0123456789"
 
 
 class _FakeProvider:
@@ -131,25 +131,25 @@ def _mcp_headers(secret: str) -> dict[str, str]:
 def test_post_set_secret_persists_and_returns_status_without_value(client: TestClient) -> None:
     response = client.post(
         "/settings/secret",
-        json={"key": "zerion_api_key", "value": ZERION_KEY},
+        json={"key": "binance_read_api_key", "value": BINANCE_KEY},
         headers=_renderer_headers(),
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["zerion_api_key"] == "set"
+    assert body["binance_read_api_key"] == "set"
     # Write-only contract: the submitted value must not be echoed back anywhere.
-    assert ZERION_KEY not in response.text
+    assert BINANCE_KEY not in response.text
 
 
 def test_post_set_secret_writes_file_at_0600(client: TestClient, secrets_path: Path) -> None:
     response = client.post(
         "/settings/secret",
-        json={"key": "zerion_api_key", "value": ZERION_KEY},
+        json={"key": "binance_read_api_key", "value": BINANCE_KEY},
         headers=_renderer_headers(),
     )
     assert response.status_code == 200
     on_disk = json.loads(secrets_path.read_text(encoding="utf-8"))
-    assert on_disk == {"zerion_api_key": ZERION_KEY}
+    assert on_disk == {"binance_read_api_key": BINANCE_KEY}
     if sys.platform != "win32":
         mode_bits = stat.S_IMODE(secrets_path.stat().st_mode)
         assert mode_bits == 0o600, f"expected 0600, got {oct(mode_bits)}"
@@ -158,15 +158,15 @@ def test_post_set_secret_writes_file_at_0600(client: TestClient, secrets_path: P
 def test_get_status_reports_set_after_post_without_value(client: TestClient) -> None:
     client.post(
         "/settings/secret",
-        json={"key": "zerion_api_key", "value": ZERION_KEY},
+        json={"key": "binance_read_api_key", "value": BINANCE_KEY},
         headers=_renderer_headers(),
     )
     response = client.get("/settings/secrets", headers=_renderer_headers())
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["zerion_api_key"] == "set"
-    assert body["graph_api_key"] == "unset"
-    assert ZERION_KEY not in response.text
+    assert body["binance_read_api_key"] == "set"
+    assert body["binance_read_api_secret"] == "unset"
+    assert BINANCE_KEY not in response.text
 
 
 def test_get_status_all_unset_before_any_set(client: TestClient) -> None:
@@ -187,7 +187,7 @@ def test_post_set_secret_rejects_unknown_key(client: TestClient) -> None:
 def test_post_set_secret_rejects_empty_value(client: TestClient) -> None:
     response = client.post(
         "/settings/secret",
-        json={"key": "zerion_api_key", "value": ""},
+        json={"key": "binance_read_api_key", "value": ""},
         headers=_renderer_headers(),
     )
     assert response.status_code == 422
@@ -200,7 +200,7 @@ def test_get_status_rejects_missing_bearer(client: TestClient) -> None:
 def test_post_set_secret_rejects_missing_bearer(client: TestClient) -> None:
     response = client.post(
         "/settings/secret",
-        json={"key": "zerion_api_key", "value": ZERION_KEY},
+        json={"key": "binance_read_api_key", "value": BINANCE_KEY},
     )
     assert response.status_code == 401
 
@@ -215,7 +215,7 @@ def test_post_set_secret_rejects_mcp_bearer(client: TestClient, mcp_secret: str)
     """Cross-tenant: an agent on /mcp cannot set the renderer's third-party keys."""
     response = client.post(
         "/settings/secret",
-        json={"key": "zerion_api_key", "value": ZERION_KEY},
+        json={"key": "binance_read_api_key", "value": BINANCE_KEY},
         headers=_mcp_headers(mcp_secret),
     )
     assert response.status_code == 401

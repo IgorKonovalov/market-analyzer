@@ -45,6 +45,7 @@ def _register_test_series(monkeypatch: pytest.MonkeyPatch) -> None:
             series_id,
             MetricSeriesSpec(
                 series_id=series_id,
+                evidence_tier=4,
                 description="test-only series",
                 source="test",
                 cadence="test",

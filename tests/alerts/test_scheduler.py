@@ -278,8 +278,9 @@ class TestEdgeTriggeredDelivery:
 class TestConditionOnlyPayload:
     def test_payload_schema_has_no_recommendation_shaped_fields(self) -> None:
         """The ADR-0029 boundary, pinned at the schema: the payload carries
-        identity, timing, and the condition fact — and none of the fields a
-        recommendation would need."""
+        identity, timing, the condition fact and delivery metadata (severity,
+        dedup fingerprint, repeat count; Plan 0118 phase 7) — and none of the
+        fields a recommendation would need."""
         fields = set(AlertTriggeredPayloadV1.model_fields)
         assert fields == {
             "watch_id",
@@ -289,6 +290,9 @@ class TestConditionOnlyPayload:
             "fired_at",
             "condition",
             "values",
+            "severity",
+            "fingerprint",
+            "repeat_count",
         }
         recommendation_shaped = {
             "direction",

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ from market_analyser.data.adapters.coinbase import CoinbaseAdapter, CoinbaseHttp
 from market_analyser.data.default_provider import DefaultMarketDataProvider
 from market_analyser.data.errors import UnknownSymbolError
 from market_analyser.data.resample import resample_ohlcv as _real_resample
+from market_analyser.data.sources import SYMBOL_LIST_MAX_AGE
 from market_analyser.data.types import Bar
 from market_analyser.persistence.engine import apply_migrations, make_engine, make_session_factory
 from market_analyser.persistence.repository import BarRepository
@@ -39,6 +41,11 @@ from market_analyser.persistence.repository import BarRepository
 _BASE = datetime(2024, 1, 1, tzinfo=UTC)
 _STEP_15M = 900
 _SERVER_TIME_MS = int(datetime(2026, 6, 10, tzinfo=UTC).timestamp()) * 1000
+# The `fetched_at` every pre-written symbol-cache file carries, and an injected wall
+# clock one day later: the cached set is younger than `SYMBOL_LIST_MAX_AGE`, so
+# membership is file-only (Plan 0118 phase 5 refetches older sets).
+_CACHE_FETCHED_AT = datetime(2026, 6, 10, tzinfo=UTC)
+_FRESH_NOW = _CACHE_FETCHED_AT + timedelta(days=1)
 
 
 # --- fakes: Coinbase transport ---------------------------------------------------
@@ -98,11 +105,15 @@ class _FakeCoinbaseTransport:
 
 
 def _coinbase_adapter(
-    monkeypatch: pytest.MonkeyPatch, *, transport: Any, cache_path: Path | None
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    transport: Any,
+    cache_path: Path | None,
+    wall_clock: Callable[[], datetime] = lambda: _FRESH_NOW,
 ) -> CoinbaseAdapter:
     client = CoinbaseHttpClient(source_name="coinbase-test", cache_ttl_seconds=0.0, max_retries=0)
     monkeypatch.setattr(client, "_perform_request", transport)
-    return CoinbaseAdapter(http_client=client, symbol_cache_path=cache_path)
+    return CoinbaseAdapter(http_client=client, symbol_cache_path=cache_path, wall_clock=wall_clock)
 
 
 def _write_coinbase_cache(path: Path, symbols: list[str]) -> None:
@@ -111,7 +122,7 @@ def _write_coinbase_cache(path: Path, symbols: list[str]) -> None:
             {
                 "source": "coinbase",
                 "symbols": sorted(symbols),
-                "fetched_at": "2026-06-10T00:00:00+00:00",
+                "fetched_at": _CACHE_FETCHED_AT.isoformat(),
             },
         ),
         encoding="utf-8",
@@ -173,7 +184,9 @@ def _binance_adapter(
 ) -> BinanceKlinesAdapter:
     client = BinanceSpotHttpClient(source_name="binance-test", cache_ttl_seconds=0.0, max_retries=0)
     monkeypatch.setattr(client, "_perform_request", transport)
-    return BinanceKlinesAdapter(http_client=client, symbol_cache_path=cache_path)
+    return BinanceKlinesAdapter(
+        http_client=client, symbol_cache_path=cache_path, wall_clock=lambda: _FRESH_NOW
+    )
 
 
 def _write_binance_cache(path: Path, symbols: list[str]) -> None:
@@ -182,7 +195,7 @@ def _write_binance_cache(path: Path, symbols: list[str]) -> None:
             {
                 "source": "binance",
                 "symbols": sorted(symbols),
-                "fetched_at": "2026-06-10T00:00:00+00:00",
+                "fetched_at": _CACHE_FETCHED_AT.isoformat(),
             }
         ),
         encoding="utf-8",
@@ -214,6 +227,28 @@ def test_coinbase_pairs_route_to_coinbase(
     assert len(bars) == 3
     assert all(b.source == "coinbase" for b in bars)
     assert all(b.symbol == symbol for b in bars)
+
+
+def test_coinbase_product_cache_age_rule(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Plan 0118 phase 5: a product set younger than `SYMBOL_LIST_MAX_AGE` answers
+    membership from the file; one at the max age is refetched on first use."""
+    cache = tmp_path / "coinbase_products.json"
+    _write_coinbase_cache(cache, ["OLD-USD"])
+    fresh_transport = _FakeCoinbaseTransport(products=[{"id": "BTC-USD"}])
+    fresh = _coinbase_adapter(monkeypatch, transport=fresh_transport, cache_path=cache)
+    assert fresh.is_known_symbol("OLD-USD")
+    assert fresh_transport.products_requests == 0
+
+    old_transport = _FakeCoinbaseTransport(products=[{"id": "BTC-USD"}])
+    old = _coinbase_adapter(
+        monkeypatch,
+        transport=old_transport,
+        cache_path=cache,
+        wall_clock=lambda: _CACHE_FETCHED_AT + SYMBOL_LIST_MAX_AGE,
+    )
+    assert old.is_known_symbol("BTC-USD")
+    assert not old.is_known_symbol("OLD-USD")
+    assert old_transport.products_requests == 1
 
 
 def test_btcusdt_still_routes_to_binance(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

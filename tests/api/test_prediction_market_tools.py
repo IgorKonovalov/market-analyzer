@@ -242,10 +242,20 @@ def test_outputs_and_descriptions_carry_no_advice_language() -> None:
         "count",
         "queried_at",
         "source",
+        "evidence_tier",
         "error",
         "message",
     }
-    assert set(odds_result.keys()) == {"market", "queried_at", "source", "error", "message"}
+    assert set(odds_result.keys()) == {
+        "market",
+        "queried_at",
+        "source",
+        "evidence_tier",
+        "error",
+        "message",
+    }
+    assert search_result["evidence_tier"] == 3
+    assert odds_result["evidence_tier"] == 3
     assert set(odds_result["market"].keys()) == {
         "market_id",
         "question",

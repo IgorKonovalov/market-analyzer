@@ -43,6 +43,11 @@ from market_analyser.persistence.repository import BarRepository
 
 # 2024-01-01T00:00:00Z — hour-aligned fixture anchor.
 _BASE = datetime(2024, 1, 1, tzinfo=UTC)
+# The `fetched_at` every pre-written symbol-cache file carries, and an injected wall
+# clock one day later: the cached set is younger than `SYMBOL_LIST_MAX_AGE`, so
+# membership is file-only (Plan 0118 phase 5 refetches older sets).
+_CACHE_FETCHED_AT = datetime(2026, 6, 10, tzinfo=UTC)
+_FRESH_NOW = _CACHE_FETCHED_AT + timedelta(days=1)
 
 
 @pytest.fixture
@@ -121,7 +126,7 @@ def _write_cache(path: Path, symbols: list[str]) -> None:
             {
                 "source": "binance",
                 "symbols": sorted(symbols),
-                "fetched_at": "2026-06-10T00:00:00+00:00",
+                "fetched_at": _CACHE_FETCHED_AT.isoformat(),
             },
         ),
         encoding="utf-8",
@@ -140,7 +145,10 @@ def _binance_adapter(
     client = BinanceSpotHttpClient(source_name="binance-test", cache_ttl_seconds=0.0, max_retries=0)
     fake = transport if transport is not None else _failing_transport()
     monkeypatch.setattr(client, "_perform_request", fake)
-    return BinanceKlinesAdapter(http_client=client, symbol_cache_path=cache), fake
+    adapter = BinanceKlinesAdapter(
+        http_client=client, symbol_cache_path=cache, wall_clock=lambda: _FRESH_NOW
+    )
+    return adapter, fake
 
 
 # --- (a) search: the Binance pair surfaces, source-labeled -------------------------

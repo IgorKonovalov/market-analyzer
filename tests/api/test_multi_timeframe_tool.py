@@ -390,10 +390,10 @@ def test_multi_timeframe_via_mcp_returns_alignment(live_server: str, mcp_secret:
 def test_multi_timeframe_defaults_to_full_ladder_when_omitted(
     live_server: str, mcp_secret: str
 ) -> None:
-    """Omitting `timeframes` applies the default weekly/daily/4h/1h/15m ladder
-    (Plan 0025 unblocked the non-{1d,1h} cadences). The app fixture caches only
-    1d/1h, so the other cadences come back as honest null snapshots — but the
-    ladder itself is still applied across all five, in cadence-descending order."""
+    """Omitting `timeframes` applies the default weekly/daily/4h ladder (Plan 0118
+    phase 5; 1h/15m only on request). The app fixture caches only 1d/1h, so the
+    other default cadences come back as honest null snapshots, but the ladder
+    itself is still applied across all three, in cadence-descending order."""
 
     async def _run() -> dict[str, object]:
         async with _mcp_session(live_server, mcp_secret) as session:
@@ -408,12 +408,10 @@ def test_multi_timeframe_defaults_to_full_ladder_when_omitted(
     assert isinstance(alignment, dict)
     views = alignment["timeframes"]
     assert isinstance(views, list)
-    assert [v["timeframe"] for v in views] == ["1w", "1d", "4h", "1h", "15m"]
+    assert [v["timeframe"] for v in views] == ["1w", "1d", "4h"]
     by_tf = {v["timeframe"]: v for v in views}
-    # The two cached cadences resolve to real snapshots; the uncached ones are null.
+    # The cached daily cadence resolves to a real snapshot; the uncached ones are null.
     assert by_tf["1d"]["snapshot"] is not None
-    assert by_tf["1h"]["snapshot"] is not None
     assert by_tf["1w"]["snapshot"] is None
     assert by_tf["4h"]["snapshot"] is None
-    assert by_tf["15m"]["snapshot"] is None
-    assert alignment["dominant_trend"] == "up"  # the two available cadences agree
+    assert alignment["dominant_trend"] == "up"  # the one available cadence

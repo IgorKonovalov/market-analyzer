@@ -11,8 +11,10 @@ Phase-2 done-when claims pinned here (the Yahoo fallback is gone since Plan
 (d) `4h` for `BTCUSDT` is served native (a spy asserts no resample call and
     the wire carries `interval=4h`).
 
-Plus the membership-cache contract on the adapter itself: a present cache file
-is used as-is with no network (stale-but-present beats absent); an absent file
+Plus the membership-cache contract on the adapter itself: a cache file younger
+than `SYMBOL_LIST_MAX_AGE` (7 days, Plan 0118 phase 5) is used as-is with no
+network; an older one is refetched on first use, and a failed refetch keeps the
+stale set (stale-but-present beats absent); an absent file
 triggers one lazy fetch-and-persist; a failed lazy fetch memoizes an empty set
 for the process (every symbol is then unknown — loud, never wedged) until an
 explicit `refresh_symbols()`; a corrupt file is treated as absent.
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -40,12 +43,17 @@ from market_analyser.data.errors import (
     UnknownSymbolError,
 )
 from market_analyser.data.resample import resample_ohlcv as _real_resample
+from market_analyser.data.sources import SYMBOL_LIST_MAX_AGE
 from market_analyser.data.timeframes import source_resampled_from
 
 # 2024-01-01T00:00:00Z — hour-aligned fixture anchor.
 _BASE = datetime(2024, 1, 1, tzinfo=UTC)
 # Upstream's own clock for the exchangeInfo fixture (serverTime, epoch ms).
 _SERVER_TIME_MS = int(datetime(2026, 6, 10, tzinfo=UTC).timestamp()) * 1000
+# The `fetched_at` every pre-written cache file carries, and an injected wall clock
+# one day later: the cached set is fresh, so membership is file-only.
+_CACHE_FETCHED_AT = datetime(2026, 6, 10, tzinfo=UTC)
+_FRESH_NOW = _CACHE_FETCHED_AT + timedelta(days=1)
 
 
 def _exchange_info_body(symbols: list[str]) -> dict[str, Any]:
@@ -137,10 +145,13 @@ def _binance_adapter(
     *,
     transport: Any,
     cache_path: Path | None = None,
+    wall_clock: Callable[[], datetime] = lambda: _FRESH_NOW,
 ) -> BinanceKlinesAdapter:
     client = BinanceSpotHttpClient(source_name="binance-test", cache_ttl_seconds=0.0, max_retries=0)
     monkeypatch.setattr(client, "_perform_request", transport)
-    return BinanceKlinesAdapter(http_client=client, symbol_cache_path=cache_path)
+    return BinanceKlinesAdapter(
+        http_client=client, symbol_cache_path=cache_path, wall_clock=wall_clock
+    )
 
 
 def _write_cache(path: Path, symbols: list[str]) -> None:
@@ -149,7 +160,7 @@ def _write_cache(path: Path, symbols: list[str]) -> None:
             {
                 "source": "binance",
                 "symbols": sorted(symbols),
-                "fetched_at": "2026-06-10T00:00:00+00:00",
+                "fetched_at": _CACHE_FETCHED_AT.isoformat(),
             },
         ),
         encoding="utf-8",
@@ -282,7 +293,44 @@ def test_present_cache_file_is_used_without_any_network(
     assert adapter.is_known_symbol(" btcusdt ")  # normalized like fetch_ohlcv
     assert not adapter.is_known_symbol("BTC-USD")  # never aliased (ADR-0052)
     assert not adapter.is_known_symbol("AAPL")
-    assert transport.attempts == 0  # stale-but-present beats absent: no refresh
+    assert transport.attempts == 0  # younger than SYMBOL_LIST_MAX_AGE: no refresh
+
+
+def test_cache_older_than_max_age_is_refetched_on_first_use(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache = tmp_path / "binance_exchange_info.json"
+    _write_cache(cache, ["OLDUSDT"])
+    transport = _FakeBinanceTransport(symbols=["BTCUSDT"])
+    adapter = _binance_adapter(
+        monkeypatch,
+        transport=transport,
+        cache_path=cache,
+        wall_clock=lambda: _CACHE_FETCHED_AT + SYMBOL_LIST_MAX_AGE,
+    )
+
+    assert adapter.is_known_symbol("BTCUSDT")
+    assert not adapter.is_known_symbol("OLDUSDT")
+    assert transport.exchange_info_requests == 1  # one refetch, then the process memo
+    assert json.loads(cache.read_text(encoding="utf-8"))["symbols"] == ["BTCUSDT"]
+
+
+def test_failed_refetch_of_an_old_cache_keeps_the_stale_set(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache = tmp_path / "binance_exchange_info.json"
+    _write_cache(cache, ["BTCUSDT"])
+    transport = _static_response(500, b"")
+    adapter = _binance_adapter(
+        monkeypatch,
+        transport=transport,
+        cache_path=cache,
+        wall_clock=lambda: _CACHE_FETCHED_AT + timedelta(days=30),
+    )
+
+    assert adapter.is_known_symbol("BTCUSDT")  # stale-but-present beats absent
+    assert adapter.is_known_symbol("BTCUSDT")
+    assert transport.attempts == 1  # the refetch was tried once, then memoized
 
 
 def test_absent_cache_lazily_fetches_and_persists(
@@ -340,7 +388,8 @@ def test_refresh_symbols_is_the_explicit_recovery_path(
     transport = _FakeBinanceTransport(symbols=["BTCUSDT", "NEWUSDT"])
     adapter = _binance_adapter(monkeypatch, transport=transport, cache_path=cache)
 
-    # Stale set in force until the explicit refresh (no TTL, no auto-refresh).
+    # The cached set (younger than SYMBOL_LIST_MAX_AGE) is in force until the
+    # explicit refresh.
     assert adapter.is_known_symbol("OLDUSDT")
     assert not adapter.is_known_symbol("NEWUSDT")
     assert transport.exchange_info_requests == 0

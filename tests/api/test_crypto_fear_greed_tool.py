@@ -61,11 +61,19 @@ def test_happy_path_shape(monkeypatch: pytest.MonkeyPatch) -> None:
 
     _content, structured = _call(server, {"params": {}})
 
-    assert set(structured) == {"value", "classification", "published_at", "queried_at", "source"}
+    assert set(structured) == {
+        "value",
+        "classification",
+        "published_at",
+        "queried_at",
+        "source",
+        "evidence_tier",
+    }
     assert structured["value"] == 55
     assert structured["classification"] == "Greed"
     assert structured["published_at"] == datetime.fromtimestamp(_FIXTURE_TS, tz=UTC).isoformat()
     assert structured["source"] == "alternative.me-fng"
+    assert structured["evidence_tier"] == 4
     assert structured["queried_at"]  # present and non-empty ISO timestamp
 
 
