@@ -1,18 +1,6 @@
 /**
- * Indicator math for chart overlays (Plan 0007 phase 4.5).
- *
- * Pure functions — no React, no Node, no canvas. Inputs are an array of
- * `Bar` records (which already includes ISO `event_ts`); outputs are an
- * array of `lightweight-charts` `LineData` (UTC-seconds time + numeric
- * value). The chart layer feeds these to `series.setData(...)`.
- *
- * No lookahead bias: every value at index `i` is computed from
- * `bars[0..=i]` only. That matches the project-wide rule and applies to
- * indicator math whether the use case is rendering (here) or backtesting.
- *
- * MVP scope is `ema` and `sma`; `bbands` (Plan 0082) is here too. `rsi`/`macd`
- * remain reserved `OverlayKind` values in the typed envelope schema but are not
- * rendered yet; the chart layer logs-and-skips those.
+ * Moving averages for the price pane (the 50/200 pair and agent `ema`/`sma`
+ * overlays). Every value at index `i` reads `bars[0..=i]` only.
  */
 import type { LineData, UTCTimestamp } from 'lightweight-charts'
 
@@ -64,47 +52,4 @@ export function computeSma(bars: ReadonlyArray<Bar>, period: number): LineData[]
     }
   }
   return result
-}
-
-/** A Bollinger Bands reading: three parallel line series (upper / middle /
- * lower) sharing the same times, each defined from index `period - 1` onward. */
-export interface BbandsData {
-  upper: LineData[]
-  middle: LineData[]
-  lower: LineData[]
-}
-
-/**
- * Bollinger Bands — a faithful mirror of
- * `src/market_analyser/analysis/indicators.py::bollinger`: an SMA middle band with
- * outer bands at `k` **population** standard deviations (variance denominator is
- * `period`, not `period - 1`). The value at index `i` uses the trailing window
- * `bars[i - period + 1 .. i]` only (no lookahead) and is defined from index
- * `period - 1` onward. Defaults mirror the Python signature: `period = 20`,
- * `k = 2.0`. `indicators.test.ts` pins this against the Python reference within 1e-6.
- *
- * Returns three empty arrays when `period < 1` or `bars.length < period`.
- */
-export function computeBbands(bars: ReadonlyArray<Bar>, period = 20, k = 2): BbandsData {
-  if (period < 1 || bars.length < period) return { upper: [], middle: [], lower: [] }
-  const upper: LineData[] = []
-  const middle: LineData[] = []
-  const lower: LineData[] = []
-  for (let i = period - 1; i < bars.length; i++) {
-    let sum = 0
-    for (let j = i - period + 1; j <= i; j++) sum += bars[j].close
-    const mean = sum / period
-    let variance = 0
-    for (let j = i - period + 1; j <= i; j++) {
-      const diff = bars[j].close - mean
-      variance += diff * diff
-    }
-    variance /= period // population stdev, per the Python reference
-    const sd = Math.sqrt(variance)
-    const time = tsOf(bars[i])
-    upper.push({ time, value: mean + k * sd })
-    middle.push({ time, value: mean })
-    lower.push({ time, value: mean - k * sd })
-  }
-  return { upper, middle, lower }
 }

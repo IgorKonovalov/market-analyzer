@@ -7,13 +7,10 @@ import type { UTCTimestamp } from 'lightweight-charts'
 
 import {
   computeDivergenceSegments,
-  divergenceColor,
-  divergenceGlossaryKey,
   divergenceLabel,
   divergenceOscillatorToPaneKind,
   fallbackDivergenceColors,
   pointToSegmentDistance,
-  requiredOscillatorKindsFor,
 } from './divergences'
 import type { Divergence } from '../types/events'
 
@@ -78,20 +75,13 @@ describe('computeDivergenceSegments', () => {
   })
 })
 
-describe('divergenceColor / label / glossary key', () => {
+describe('divergence colours / labels', () => {
   it('gives each of the four kinds a distinct hue', () => {
-    const hues = new Set([
-      divergenceColor('regular_bearish', COLORS),
-      divergenceColor('regular_bullish', COLORS),
-      divergenceColor('hidden_bearish', COLORS),
-      divergenceColor('hidden_bullish', COLORS),
-    ])
-    expect(hues.size).toBe(4)
+    expect(new Set(Object.values(COLORS)).size).toBe(4)
   })
 
-  it('labels + glossary keys are per-kind', () => {
+  it('labels are per-kind', () => {
     expect(divergenceLabel('regular_bearish')).toBe('Regular bearish divergence')
-    expect(divergenceGlossaryKey('hidden_bullish')).toBe('divergence_hidden_bullish')
   })
 })
 
@@ -101,18 +91,6 @@ describe('divergenceOscillatorToPaneKind', () => {
     expect(divergenceOscillatorToPaneKind('rsi')).toBe('rsi')
     expect(divergenceOscillatorToPaneKind('mfi')).toBe('mfi')
     expect(divergenceOscillatorToPaneKind('obv')).toBe('obv')
-  })
-})
-
-describe('requiredOscillatorKindsFor', () => {
-  it('collects the oscillator panes to ensure, excluding obv (the base pane)', () => {
-    const kinds = requiredOscillatorKindsFor([
-      divergence({ oscillator: 'rsi' }),
-      divergence({ oscillator: 'macd_hist' }),
-      divergence({ oscillator: 'obv' }),
-      divergence({ oscillator: 'rsi' }), // dedup
-    ])
-    expect([...kinds].sort()).toEqual(['macd', 'rsi'])
   })
 })
 

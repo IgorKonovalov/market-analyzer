@@ -128,7 +128,7 @@ it('shows the pattern + state when the crosshair is over a trendline', () => {
   moveCrosshair({ point: { x: 160, y: 102 } })
   const tooltip = screen.getByTestId('chart-tooltip')
   expect(tooltip).toHaveTextContent('Head & shoulders — forming')
-  expect(screen.getByTestId('tooltip-trendline')).toBeInTheDocument()
+  expect(screen.getByTestId('tooltip-line')).toBeInTheDocument()
 })
 
 it('shows nothing when the cursor is away from every line', () => {

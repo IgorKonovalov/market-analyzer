@@ -215,6 +215,8 @@ def assess_position(
             "symbol": position.symbol,
             "venue": position.venue,
             "side": position.side,
+            "margin_mode": position.margin_mode,
+            "leverage": position.leverage,
             "timeframe": position.timeframe,
             "as_of": last.event_ts,
             "mark": mark,

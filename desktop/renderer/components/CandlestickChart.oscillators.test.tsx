@@ -1,13 +1,10 @@
 /**
- * Plan 0091 phase 6 done-when: oscillator overlays draw in their OWN v5 sub-panes
- * (via `addPane()` / `addSeries(def, opts, paneIndex)`), and a LayersPanel toggle
- * shows/hides each pane.
+ * Oscillators draw in their OWN v5 sub-panes (`addSeries(def, opts, paneIndex)`):
+ * RSI by default, plus any agent oscillator overlay, and the toolbar toggle hides
+ * and re-creates the stack.
  *
  * Drives the REAL component with a mocked `lightweight-charts` that captures the
- * `paneIndex` each series is placed on plus the `addPane`/`removePane` lifecycle,
- * so we can assert: a stochastic overlay creates its own pane with two lines
- * (%K/%D); a single-line oscillator (CCI) creates one; toggling the legend row off
- * removes the pane + its series; toggling back on re-creates them.
+ * `paneIndex` each series is placed on.
  */
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -102,67 +99,47 @@ const BARS: Bar[] = Array.from({ length: 30 }, (_, i) => ({
   source: 'fixture',
 }))
 
-/** Line series drawn on an oscillator pane (paneIndex >= 2, i.e. below the price
- * pane and the OBV pane at index 1). */
+/** Line series drawn below the price pane (paneIndex >= 1). */
 function oscillatorPaneSeries(): FakeSeries[] {
-  return allSeries.filter((s) => s._type === 'Line' && (s._paneIndex ?? 0) >= 2)
+  return allSeries.filter((s) => s._type === 'Line' && (s._paneIndex ?? 0) >= 1)
 }
 
-beforeEach(reset)
+beforeEach(() => {
+  reset()
+  window.localStorage.clear()
+})
 
-describe('oscillator sub-panes (Plan 0091 phase 6)', () => {
-  it('draws a Stochastic overlay as two lines on its own pane', () => {
-    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'stochastic' }]} />)
-    // Its own pane was created (beyond price pane 0 + OBV pane 1).
-    expect(addPaneCount).toBeGreaterThanOrEqual(2)
-    // %K + %D — two lines on the oscillator pane.
-    expect(oscillatorPaneSeries()).toHaveLength(2)
-    // The mirrored data was pushed (non-empty at 30 bars).
-    for (const s of oscillatorPaneSeries()) {
-      expect(s.setData).toHaveBeenCalled()
-    }
-    // A toggleable legend row exists for it.
-    expect(screen.getByTestId('legend-row:overlay:stochastic:na')).toBeInTheDocument()
+describe('oscillator sub-panes', () => {
+  it('draws the default RSI on its own pane', () => {
+    render(<CandlestickChart bars={BARS} />)
+    const panes = oscillatorPaneSeries()
+    expect(panes).toHaveLength(1)
+    expect(panes[0]._paneIndex).toBe(1)
+    expect(panes[0].setData).toHaveBeenCalled()
   })
 
-  it('draws a single-line oscillator (CCI) on its own pane', () => {
-    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'cci' }]} />)
-    expect(oscillatorPaneSeries()).toHaveLength(1)
-    expect(screen.getByTestId('legend-row:overlay:cci:na')).toBeInTheDocument()
+  it('adds an agent oscillator overlay (mfi) on the next pane', () => {
+    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'mfi' }]} />)
+    expect(oscillatorPaneSeries().map((s) => s._paneIndex)).toEqual([1, 2])
   })
 
-  it('toggling the legend row off removes the oscillator pane + its series', () => {
-    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'stochastic' }]} />)
+  it('the toolbar toggle removes the oscillator series and re-creates them', () => {
+    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'macd' }]} />)
     const drawn = oscillatorPaneSeries()
     expect(drawn).toHaveLength(2)
 
-    fireEvent.click(screen.getByTestId('legend-toggle:overlay:stochastic:na'))
-    // Both pane series removed, and the pane itself torn down.
+    fireEvent.click(screen.getByTestId('layer-toggle-oscillator'))
     for (const s of drawn) expect(removedSeries).toContain(s)
-    expect(removePaneCalls.length).toBeGreaterThanOrEqual(1)
 
-    // Re-checking re-creates the pane + its two lines.
-    fireEvent.click(screen.getByTestId('legend-toggle:overlay:stochastic:na'))
+    fireEvent.click(screen.getByTestId('layer-toggle-oscillator'))
     expect(oscillatorPaneSeries().filter((s) => !removedSeries.includes(s))).toHaveLength(2)
   })
 
-  it.each(['mfi', 'cmf', 'ad_line'] as const)(
-    'draws money-flow %s on its own pane with a legend row',
-    (kind) => {
-      render(<CandlestickChart bars={BARS} overlays={[{ kind }]} />)
-      expect(oscillatorPaneSeries()).toHaveLength(1)
-      expect(screen.getByTestId(`legend-row:overlay:${kind}:na`)).toBeInTheDocument()
-    },
-  )
-
   it('does not draw an oscillator on the price pane (no double-draw)', () => {
-    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'roc' }]} />)
-    // The ROC line sits on its own pane, never the price pane (paneIndex 0/undefined
-    // with no priceScaleId — the generic overlay path skips oscillators).
-    const pricePaneLines = allSeries.filter(
-      (s) => s._type === 'Line' && (s._paneIndex ?? 0) === 0 && s._opts.priceScaleId === undefined,
-    )
-    expect(pricePaneLines).toHaveLength(0)
+    render(<CandlestickChart bars={BARS} overlays={[{ kind: 'rsi' }]} />)
     expect(oscillatorPaneSeries()).toHaveLength(1)
+    // The price-pane lines are the MA pair only.
+    const pricePaneLines = allSeries.filter((s) => s._type === 'Line' && (s._paneIndex ?? 0) === 0)
+    expect(pricePaneLines).toHaveLength(2)
   })
 })

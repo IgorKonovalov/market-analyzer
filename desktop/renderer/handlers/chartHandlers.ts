@@ -214,7 +214,7 @@ export function initialChartState(nowIso: string = new Date().toISOString()): Ch
   const endMs = Date.parse(nowIso)
   const startMs = endMs - DEFAULT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
   return {
-    symbol: 'AAPL',
+    symbol: 'BTCUSDT',
     timeframe: DEFAULT_TIMEFRAME,
     range_start: new Date(startMs).toISOString(),
     range_end: nowIso,

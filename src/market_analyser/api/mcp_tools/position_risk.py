@@ -300,8 +300,9 @@ def register_position_risk(
     account_repository: AccountSettingsRepository,
     metric_points_repository: MetricPointsRepository | None,
     tier_sources: TierSources,
+    bars_memo: BarsMemo | None = None,
 ) -> None:
-    bars_memo = BarsMemo()
+    memo = bars_memo if bars_memo is not None else BarsMemo()
 
     @server.tool(description=_DESCRIPTION)
     async def position_risk(params: PositionRiskInput) -> dict[str, Any]:
@@ -314,7 +315,7 @@ def register_position_risk(
                 metric_points_repository=metric_points_repository,
                 tier_sources=tier_sources,
                 now=datetime.now(tz=UTC),
-                bars_memo=bars_memo,
+                bars_memo=memo,
             )
             ref = str(risk.position_id) if risk.position_id is not None else "what-if"
             return risk, _drawings(position, risk, ref)

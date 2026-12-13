@@ -74,7 +74,7 @@ describe('applyChartShow', () => {
 
   it('treats missing overlays as []', () => {
     const next = applyChartShow(baseState(), {
-      symbol: 'AAPL',
+      symbol: 'BTCUSDT',
       timeframe: '1d',
       range_start: '2026-04-20T00:00:00+00:00',
       range_end: '2026-05-20T00:00:00+00:00',
@@ -264,7 +264,7 @@ describe('applyChartTrendlines (Plan 0064/ADR-0059)', () => {
 
   it('a same-chart chart.show AFTER trendlines preserves them; a switch clears them', () => {
     let state = applyChartTrendlines(baseState(), {
-      symbol: 'AAPL',
+      symbol: 'BTCUSDT',
       timeframe: '1d',
       trendlines: [NECKLINE],
     })
@@ -272,7 +272,7 @@ describe('applyChartTrendlines (Plan 0064/ADR-0059)', () => {
     state = chartReducer(state, {
       kind: 'event/chart.show',
       payload: {
-        symbol: 'AAPL',
+        symbol: 'BTCUSDT',
         timeframe: '1d',
         range_start: '2026-04-20T00:00:00+00:00',
         range_end: '2026-05-20T00:00:00+00:00',
@@ -335,7 +335,7 @@ describe('applyChartDivergences (Plan 0091/ADR-0090)', () => {
 
   it('a same-chart chart.show AFTER divergences preserves them; a switch clears them', () => {
     let state = applyChartDivergences(baseState(), {
-      symbol: 'AAPL',
+      symbol: 'BTCUSDT',
       timeframe: '1d',
       divergences: [DIVERGENCE],
     })
@@ -343,7 +343,7 @@ describe('applyChartDivergences (Plan 0091/ADR-0090)', () => {
     state = chartReducer(state, {
       kind: 'event/chart.show',
       payload: {
-        symbol: 'AAPL',
+        symbol: 'BTCUSDT',
         timeframe: '1d',
         range_start: '2026-04-20T00:00:00+00:00',
         range_end: '2026-05-20T00:00:00+00:00',
@@ -402,7 +402,7 @@ describe('chartReducer ui actions', () => {
 describe('applyChartAnnotations (Plan 0097/ADR-0091)', () => {
   it('sets the agent drawings when the payload matches the active symbol', () => {
     const next = applyChartAnnotations(baseState(), {
-      symbol: 'AAPL',
+      symbol: 'BTCUSDT',
       drawings: [AGENT_DRAWING],
     })
     expect(next.agentDrawings).toEqual([AGENT_DRAWING])
@@ -420,11 +420,11 @@ describe('applyChartAnnotations (Plan 0097/ADR-0091)', () => {
   it('replaces the agent set (declarative, last push wins); an empty list clears it', () => {
     const prev = { ...baseState(), agentDrawings: [AGENT_DRAWING] }
     const replaced = applyChartAnnotations(prev, {
-      symbol: 'AAPL',
+      symbol: 'BTCUSDT',
       drawings: [{ ...AGENT_DRAWING, id: 'agent-2' }],
     })
     expect(replaced.agentDrawings.map((d) => d.id)).toEqual(['agent-2'])
-    const cleared = applyChartAnnotations(replaced, { symbol: 'AAPL', drawings: [] })
+    const cleared = applyChartAnnotations(replaced, { symbol: 'BTCUSDT', drawings: [] })
     expect(cleared.agentDrawings).toEqual([])
   })
 
@@ -441,7 +441,7 @@ describe('applyChartAnnotations (Plan 0097/ADR-0091)', () => {
   it('a same-symbol chart.show across a timeframe change preserves agent drawings', () => {
     const withAgent = { ...baseState(), agentDrawings: [AGENT_DRAWING] }
     const sameSymbolNewTf = applyChartShow(withAgent, {
-      symbol: 'AAPL',
+      symbol: 'BTCUSDT',
       timeframe: '1h',
       range_start: '2026-05-01T00:00:00Z',
       range_end: '2026-05-20T00:00:00Z',

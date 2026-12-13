@@ -16,9 +16,10 @@ jest.mock('./views/AlertsView', () => ({ AlertsView: () => <div data-testid="ale
 
 import { App } from './App'
 
-it('shows Chart, Alerts and Settings as top-bar tabs with Chart current', () => {
+it('shows Chart, Positions, Alerts and Settings as top-bar tabs with Chart current', () => {
   render(<App />)
   expect(screen.getByTestId('nav-chart')).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByTestId('nav-positions')).not.toHaveAttribute('aria-current')
   expect(screen.getByTestId('nav-alerts')).not.toHaveAttribute('aria-current')
   expect(screen.getByTestId('nav-settings')).not.toHaveAttribute('aria-current')
   expect(screen.queryByTestId('nav-menu-trigger')).not.toBeInTheDocument()

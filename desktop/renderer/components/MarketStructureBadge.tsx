@@ -5,11 +5,10 @@
  * separately-labeled read — the ADR-0084 posture that this second trend lens sits
  * *beside* the indicator trend and may legitimately differ from it. Beneath the
  * trend it lists the structure terms currently present (HH/HL/LH/LL, BOS/CHoCH),
- * each a `<GlossaryTerm>` so hovering explains it. Renders nothing when the bars
+ * each an `<abbr>` whose title spells it out. Renders nothing when the bars
  * carry no confirmed structure yet.
  */
-import { GlossaryTerm } from './GlossaryTerm'
-import { t } from '../lib/i18n'
+import { structureTooltipText } from '../lib/tooltip'
 import type {
   MarketStructureResult,
   StructureEventKind,
@@ -21,10 +20,10 @@ interface Props {
   structure: MarketStructureResult
 }
 
-const TREND_GLYPH: Record<MarketStructureResult['structuralTrend'], string> = {
-  up: '↑',
-  down: '↓',
-  range: '↔',
+const TREND_TEXT: Record<MarketStructureResult['structuralTrend'], string> = {
+  up: '↑ Up',
+  down: '↓ Down',
+  range: '↔ Range',
 }
 const LABELS: readonly StructureLabel[] = ['HH', 'HL', 'LH', 'LL']
 const EVENTS: readonly StructureEventKind[] = ['BOS', 'CHoCH']
@@ -38,20 +37,16 @@ export function MarketStructureBadge({ structure }: Props): JSX.Element | null {
 
   return (
     <div className={styles.badge} data-testid="market-structure-badge">
-      <span className={styles.title}>{t('chart.structure.label')}</span>
-      <span className={`${styles.trend} ${styles[trend]}`}>
-        {TREND_GLYPH[trend]} {t(`chart.structure.trend.${trend}`)}
-      </span>
+      <span className={styles.title}>Structure</span>
+      <span className={`${styles.trend} ${styles[trend]}`}>{TREND_TEXT[trend]}</span>
       <span className={styles.terms}>
-        {LABELS.filter((l) => presentLabels.has(l)).map((l) => (
-          <GlossaryTerm key={l} termKey={l.toLowerCase()} className={styles.term}>
-            {l}
-          </GlossaryTerm>
-        ))}
-        {EVENTS.filter((e) => presentEvents.has(e)).map((e) => (
-          <GlossaryTerm key={e} termKey={e === 'CHoCH' ? 'choch' : 'bos'} className={styles.term}>
-            {e}
-          </GlossaryTerm>
+        {[
+          ...LABELS.filter((l) => presentLabels.has(l)),
+          ...EVENTS.filter((e) => presentEvents.has(e)),
+        ].map((term) => (
+          <abbr key={term} title={structureTooltipText(term)} className={styles.term}>
+            {term}
+          </abbr>
         ))}
       </span>
     </div>

@@ -32,10 +32,8 @@ import type {
 import { resolveTimeX } from './trendlines'
 import type { Divergence, DivergenceKind } from '../types/events'
 
-/** The legend-row id/label governing ALL divergence segments, mirroring the
- * trendline layer's single-row pattern. */
-export const DIVERGENCE_LAYER_ID = 'divergences'
-export const DIVERGENCE_LAYER_LABEL = 'Divergences'
+/** Hit-test id shared by every divergence segment. */
+const DIVERGENCE_LAYER_ID = 'divergences'
 
 /** Theme-resolved categorical palette: one hue per divergence class×direction.
  * Bearish reds/oranges, bullish greens/teals; regular = saturated, hidden =
@@ -74,11 +72,6 @@ export function readDivergenceColors(el: HTMLElement): DivergenceColors {
   return colors
 }
 
-/** Divergence kind → theme colour. Exported for the legend swatch parity. */
-export function divergenceColor(kind: DivergenceKind, colors: DivergenceColors): string {
-  return colors[kind]
-}
-
 /** Human-readable label for a divergence kind, for the segment label + tooltip. */
 const DIVERGENCE_DISPLAY_NAMES: Record<DivergenceKind, string> = {
   regular_bearish: 'Regular bearish divergence',
@@ -91,39 +84,16 @@ export function divergenceLabel(kind: DivergenceKind): string {
   return DIVERGENCE_DISPLAY_NAMES[kind]
 }
 
-/** The glossary key for a divergence kind (the `divergence` category, Plan 0091
- * phase 9). One entry per class×direction. */
-export function divergenceGlossaryKey(kind: DivergenceKind): string {
-  return `divergence_${kind}`
-}
-
 /** Which side of a divergence a primitive draws: the price pivots (on pane 0) or
  * the oscillator pivots (on that oscillator's own pane). */
 export type DivergenceSide = 'price' | 'oscillator'
 
 /** Map a divergence's `oscillator` to the `OverlayKind` of the pane its oscillator
- * segment draws on. `macd_hist` draws on the `macd` histogram pane; `obv` uses the
- * always-on OBV base pane (handled outside `useOscillatorPanes`). */
+ * segment draws on. `macd_hist` draws on the `macd` histogram pane. */
 export function divergenceOscillatorToPaneKind(
   oscillator: Divergence['oscillator'],
 ): 'rsi' | 'macd' | 'mfi' | 'obv' {
   return oscillator === 'macd_hist' ? 'macd' : oscillator
-}
-
-/** The oscillator kinds a divergence set needs a pane for (Plan 0091 phase 9):
- * every referenced oscillator EXCEPT `obv` (whose pane `useObvPane` reconciles —
- * and keeps alive for an obv divergence — Plan 0105 phase 3). Fed to the controller's
- * `setOscillators` `requiredKinds` so the panes are ensured before the divergence
- * feed runs. */
-export function requiredOscillatorKindsFor(
-  divergences: ReadonlyArray<Divergence>,
-): Set<'rsi' | 'macd' | 'mfi'> {
-  const kinds = new Set<'rsi' | 'macd' | 'mfi'>()
-  for (const d of divergences) {
-    if (d.oscillator === 'obv') continue
-    kinds.add(divergenceOscillatorToPaneKind(d.oscillator) as 'rsi' | 'macd' | 'mfi')
-  }
-  return kinds
 }
 
 function toUtcSeconds(iso: string): UTCTimestamp {

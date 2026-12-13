@@ -44,10 +44,8 @@ import type {
 
 import type { TrendlineSpec } from '../types/events'
 
-/** Single legend row id/label controlling ALL trendlines (Plan 0052 phase 4),
- * mirroring the span layer's `SPAN_LAYER_ID` pattern. */
-export const TRENDLINE_LAYER_ID = 'trendlines'
-export const TRENDLINE_LAYER_LABEL = 'Trendlines'
+/** Namespace for trendline hit-test ids, so they never collide with drawings. */
+const TRENDLINE_LAYER_ID = 'trendlines'
 
 /** The classical chart-pattern types the detector emits (mirror of
  * `CHART_PATTERNS` in `analysis/chart_patterns.py`) — the categorical colour
@@ -526,7 +524,7 @@ export function resolveTimeX(
 /** Ascending numeric (UTCTimestamp) times of the loaded candle bars. The candle
  * series is always keyed by `UTCTimestamp` (see `toLightweightBar`), so
  * non-numeric/whitespace items are defensively skipped. */
-function barTimesFromSeries(data: ReadonlyArray<{ time: unknown }>): UTCTimestamp[] {
+export function barTimesFromSeries(data: ReadonlyArray<{ time: unknown }>): UTCTimestamp[] {
   const times: UTCTimestamp[] = []
   for (const d of data) {
     if (typeof d.time === 'number') times.push(d.time as UTCTimestamp)

@@ -11,7 +11,6 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 
-import { t } from '../lib/i18n'
 import { useSymbolSearch } from '../hooks/useSymbolSearch'
 import { TIMEFRAMES, type Timeframe } from '../lib/timeframes'
 import type { SymbolInfo } from '../types/sidecar/symbol-info'
@@ -175,7 +174,7 @@ export function SymbolPicker({
         }}
       >
         <label className={styles.field}>
-          <span className={styles.labelText}>{t('symbolPicker.symbol')}</span>
+          <span className={styles.labelText}>Symbol</span>
           <input
             className={styles.input}
             type="text"
@@ -202,7 +201,7 @@ export function SymbolPicker({
             }}
             onKeyDown={onKeyDown}
             disabled={disabled}
-            aria-label={t('symbolPicker.symbol')}
+            aria-label="Symbol"
             autoComplete="off"
             spellCheck={false}
           />
@@ -210,7 +209,7 @@ export function SymbolPicker({
 
         <div className={styles.field}>
           <span className={styles.labelText} id={tfLabelId}>
-            {t('symbolPicker.timeframe')}
+            Timeframe
           </span>
           <div
             className={styles.segmented}
@@ -247,7 +246,7 @@ export function SymbolPicker({
           className={styles.dropdown}
           role="listbox"
           id={listboxId}
-          aria-label={t('symbolPicker.symbolSuggestions')}
+          aria-label="Symbol suggestions"
         >
           {results.map((info, i) => (
             <li
@@ -267,9 +266,7 @@ export function SymbolPicker({
               <span className={styles.optionSymbol}>{info.symbol}</span>
               <span className={styles.optionName}>{info.name}</span>
               <span className={styles.optionMeta}>
-                {isDeepUsd(info) ? (
-                  <span className={styles.deepHint}>{t('symbolPicker.deepUsdHint')}</span>
-                ) : null}
+                {isDeepUsd(info) ? <span className={styles.deepHint}>deep USD</span> : null}
                 {info.exchange ? <span className={styles.sourceBadge}>{info.exchange}</span> : null}
                 {info.quote_type ? (
                   <span className={styles.optionType}>{info.quote_type}</span>

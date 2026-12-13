@@ -50,7 +50,11 @@ from market_analyser.api.mcp_tools.metric_series import register_get_metric_seri
 from market_analyser.api.mcp_tools.multi_timeframe_analysis import (
     register_multi_timeframe_analysis,
 )
-from market_analyser.api.mcp_tools.position_risk import TierSources, register_position_risk
+from market_analyser.api.mcp_tools.position_risk import (
+    BarsMemo,
+    TierSources,
+    register_position_risk,
+)
 from market_analyser.api.mcp_tools.positions import register_positions
 from market_analyser.api.mcp_tools.prediction_markets import register_prediction_market_tools
 from market_analyser.api.mcp_tools.price_structure import register_price_structure
@@ -96,6 +100,7 @@ def create_mcp_components(
     positions_repository: PositionsRepository | None = None,
     account_repository: AccountSettingsRepository | None = None,
     tier_sources: TierSources | None = None,
+    position_bars_memo: BarsMemo | None = None,
 ) -> tuple[StreamableHTTPSessionManager, StreamableHTTPASGIApp]:
     """Build the FastMCP server and return its session manager + ASGI handler.
 
@@ -207,6 +212,7 @@ def create_mcp_components(
                 if tier_sources is not None
                 else TierSources(bybit=BybitRiskLimitsAdapter())
             ),
+            bars_memo=position_bars_memo,
         )
 
     # streamable_http_app() also lazily constructs the session manager; we call

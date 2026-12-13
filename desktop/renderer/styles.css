@@ -81,28 +81,12 @@
    * candles read clearly on the light background even at a narrow bar width. */
   --chart-up: #15803d;
   --chart-down: #b42318;
-  --chart-volume: #cbd5e1;
-  --overlay-volume-ma: #64748b;
-  --overlay-vwap: #9333ea;
   --overlay-obv: #0891b2;
   --overlay-ema: #2563eb;
   --overlay-sma: #f97316;
   --marker-clicked: #2563eb;
   --marker-bullish: #10b981;
   --marker-bearish: #f43f5e;
-  --marker-neutral: #64748b;
-
-  /* Ichimoku palette (Plan 0073 / ADR-0067) — light. The five lines plus the
-   * translucent cloud fills (green where Senkou A > B, red below). Read by
-   * CandlestickChart via computed styles; keep in sync with the dark blocks and
-   * `ICHIMOKU_COLOR_FALLBACK`. */
-  --ichimoku-tenkan: #2563eb;
-  --ichimoku-kijun: #b91c1c;
-  --ichimoku-chikou: #7c3aed;
-  --ichimoku-span-a: #52c187;
-  --ichimoku-span-b: #ea9284;
-  --ichimoku-cloud-bull: rgba(82, 193, 135, 0.2);
-  --ichimoku-cloud-bear: rgba(234, 146, 132, 0.2);
 
   /* Trendline categorical palette (Plan 0067 / ADR-0061): one distinct hue per
    * chart-pattern type so a pattern's lines read as one shape. Light values —
@@ -158,26 +142,12 @@
    * up/down legibility, replacing the muted teal. */
   --chart-up: #3ba873;
   --chart-down: #bd5a51;
-  --chart-volume: #334155;
-  --overlay-volume-ma: #94a3b8;
-  --overlay-vwap: #c084fc;
   --overlay-obv: #22d3ee;
   --overlay-ema: #60a5fa;
   --overlay-sma: #fb923c;
   --marker-clicked: #60a5fa;
   --marker-bullish: #2ee6a8;
   --marker-bearish: #ff6b9d;
-  --marker-neutral: #94a3b8;
-
-  /* Ichimoku palette — dark (mirror of the light block; brighter lines, and the
-   * cloud fills lifted to ~0.22 alpha to read on the dark background). */
-  --ichimoku-tenkan: #60a5fa;
-  --ichimoku-kijun: #f87171;
-  --ichimoku-chikou: #b197fc;
-  --ichimoku-span-a: #206348;
-  --ichimoku-span-b: #733631;
-  --ichimoku-cloud-bull: rgba(32, 99, 72, 0.3);
-  --ichimoku-cloud-bear: rgba(115, 54, 49, 0.3);
 
   /* Trendline categorical palette — dark (mirror of the light block). Lighter,
    * brighter shades read against the dark chart background. */
@@ -228,25 +198,12 @@
     /* Chart palette — dark (mirror of the explicit block). */
     --chart-up: #4ade80;
     --chart-down: #f87171;
-    --chart-volume: #334155;
-    --overlay-volume-ma: #94a3b8;
-    --overlay-vwap: #c084fc;
     --overlay-obv: #22d3ee;
     --overlay-ema: #60a5fa;
     --overlay-sma: #fb923c;
     --marker-clicked: #60a5fa;
     --marker-bullish: #4ade80;
     --marker-bearish: #f87171;
-    --marker-neutral: #94a3b8;
-
-    /* Ichimoku palette — dark (mirror of the explicit dark block). */
-    --ichimoku-tenkan: #60a5fa;
-    --ichimoku-kijun: #f87171;
-    --ichimoku-chikou: #b197fc;
-    --ichimoku-span-a: #4ade80;
-    --ichimoku-span-b: #f87171;
-    --ichimoku-cloud-bull: rgba(74, 222, 128, 0.22);
-    --ichimoku-cloud-bear: rgba(248, 113, 113, 0.22);
 
     /* Trendline categorical palette — dark (mirror of the explicit block). */
     --trendline-head-shoulders: #ff8787;

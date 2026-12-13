@@ -39,7 +39,6 @@ jest.mock('./OhlcvView', () => ({ OhlcvView: () => <div data-testid="ohlcv-stub"
 import { api } from '../api/client'
 import { App } from '../App'
 import { notifyAlert } from '../handlers/alertBus'
-import { setLocale } from '../lib/i18n'
 import type { AlertTriggeredPayloadV1 } from '../types/events'
 import { AlertsView } from './AlertsView'
 
@@ -107,7 +106,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setLocale('en')
   jest.restoreAllMocks()
 })
 
@@ -308,17 +306,6 @@ it('history rows echo the owning watch note; a deleted watch keeps the fallback'
   expect(rows[1]).toHaveTextContent('orphan fact')
   expect(rows[1]).toHaveTextContent('watch 99')
   expect(rows[1]).not.toHaveTextContent('neckline retest')
-})
-
-it('renders translated labels in the RU locale (spot-check)', async () => {
-  setLocale('ru')
-  getWatches.mockResolvedValue([watch({ created_at: '2026-07-15T09:30:00Z' })])
-  render(<AlertsView />)
-  const row = await screen.findByTestId('watch-row-1')
-  expect(within(row).getByTestId('watch-created-1')).toHaveTextContent(
-    'создано 2026-07-15 09:30 UTC',
-  )
-  expect(screen.getByRole('region', { name: 'Наблюдения' })).toBeInTheDocument()
 })
 
 it('renders empty and error states honestly', async () => {

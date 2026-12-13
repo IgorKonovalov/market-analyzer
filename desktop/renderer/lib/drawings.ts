@@ -29,8 +29,6 @@ import type {
 } from 'lightweight-charts'
 
 import type { DrawingKind, DrawingSpec } from '../types/events'
-import { t } from './i18n'
-import { FIB_ANCHOR_COLOR, fibLevelColor } from './overlays'
 import { riskReward } from './positions'
 import { pointSegmentDistance, resolveTimeX } from './trendlines'
 
@@ -163,17 +161,17 @@ export interface DrawingGeometry {
  * 38.2 / 50 / 61.8 / 100 %, drawn between the two anchor prices. */
 export const FIB_LEVELS: ReadonlyArray<number> = [0, 0.236, 0.382, 0.5, 0.618, 1.0]
 
-/** The per-level colour a fib retracement line draws in — reusing the
- * analysis-side palette (`FIB_LEVEL_COLORS` / `FIB_ANCHOR_COLOR`, Plan 0105 /
- * ADR-0100 rule 2) so the drawing-dock fib and the `fibonacci` overlay read
- * alike. The 0 / 1.0 endpoints are the swing-anchor boundaries → neutral slate
- * (the grid's frame); the interior ratios get the graded palette, with the
- * watched 0.5 / 0.618 golden pocket landing on its distinct green/teal pair.
- * `String(r)` matches the map's keys for the non-integer interior ratios
- * (`0.236`/`0.382`/`0.5`/`0.618`). */
+/** Fib line colours: the 0 / 1.0 swing anchors in neutral slate (the grid's
+ * frame), the interior ratios graded warm → cool, with the watched 0.5 / 0.618
+ * pair on a distinct green / teal. */
+const FIB_SEGMENT_COLORS: Record<string, string> = {
+  '0.236': '#ef5350',
+  '0.382': '#f59e0b',
+  '0.5': '#16a34a',
+  '0.618': '#0d9488',
+}
 function fibSegmentColor(ratio: number): string {
-  if (ratio === 0 || ratio === 1) return FIB_ANCHOR_COLOR
-  return fibLevelColor(String(ratio))
+  return FIB_SEGMENT_COLORS[String(ratio)] ?? '#94a3b8'
 }
 
 /** Fill opacity for a `rect` zone — low enough the candles stay legible. */
@@ -237,11 +235,16 @@ function barsBetween(
 
 /** Localised calendar-span readout from two ISO anchor times: days when the span
  * is >= 1 day, else hours (Plan 0104; en-US numerals per ADR-0063). */
+/** `1 bar`, `2.5 days` — en-US number, English plural. */
+function plural(n: number, unit: string): string {
+  return `${n.toLocaleString('en-US')} ${unit}${n === 1 ? '' : 's'}`
+}
+
 function timeSpanReadout(tsA: string, tsB: string): string {
   const ms = Math.abs(new Date(tsB).getTime() - new Date(tsA).getTime())
   const hours = ms / 3_600_000
-  if (hours >= 24) return t('chart.draw.readout.days', { n: Number((hours / 24).toFixed(1)) })
-  return t('chart.draw.readout.hours', { n: Number(hours.toFixed(1)) })
+  if (hours >= 24) return plural(Number((hours / 24).toFixed(1)), 'day')
+  return plural(Number(hours.toFixed(1)), 'hour')
 }
 
 /** Localised price-move readout `Δ <abs> (<±pct>%)` between two anchor prices
@@ -251,7 +254,7 @@ function priceDeltaReadout(priceA: number, priceB: number): string {
   const abs = Math.abs(delta).toLocaleString('en-US', { maximumFractionDigits: 2 })
   const pct = priceA !== 0 ? (delta / priceA) * 100 : 0
   const pctStr = (pct >= 0 ? '+' : '') + pct.toLocaleString('en-US', { maximumFractionDigits: 2 })
-  return t('chart.draw.readout.priceDelta', { value: abs, pct: pctStr })
+  return `Δ ${abs} (${pctStr}%)`
 }
 
 /**
@@ -319,13 +322,10 @@ export function computeDrawingGeometry(
     const entryX = timeToX(toUtcSeconds(spec.points[0].ts)) ?? clampVisible(mediaWidth)
     const right = mediaWidth
     const rr = riskReward(spec.points[0].price, spec.stop, spec.target)
-    const rrLabel = t('chart.draw.readout.riskReward', {
-      rr: rr === null ? '—' : rr.toFixed(2),
-    })
+    const rrLabel = `R:R ${rr === null ? '—' : rr.toFixed(2)}`
     // An agent-placed position is a recommendation made visual — label it advisory
     // (ADR-0029/0099); the rationale rides the hover tooltip, not the canvas.
-    const entryLabel =
-      spec.provenance === 'agent' ? `${t('chart.draw.advisory')} · ${rrLabel}` : rrLabel
+    const entryLabel = spec.provenance === 'agent' ? `${'Advisory'} · ${rrLabel}` : rrLabel
     // Further targets, the liquidation and the invalidation (Plan 0118) are plain
     // labelled lines from the entry time; a price off the visible scale is skipped.
     const extras: DrawingSegment[] = []
@@ -335,11 +335,9 @@ export function computeDrawingGeometry(
       if (y === null) return
       extras.push({ x1: entryX, y1: y, x2: right, y2: y, color, label, labelChip: true })
     }
-    ;(spec.targets ?? []).forEach((price, i) =>
-      line(price, POSITION_TARGET_COLOR, t('chart.draw.readout.target', { n: i + 2 })),
-    )
-    line(spec.invalidation, POSITION_INVALIDATION_COLOR, t('chart.draw.readout.invalidation'))
-    line(spec.liquidation, POSITION_LIQUIDATION_COLOR, t('chart.draw.readout.liquidation'))
+    ;(spec.targets ?? []).forEach((price, i) => line(price, POSITION_TARGET_COLOR, `T${i + 2}`))
+    line(spec.invalidation, POSITION_INVALIDATION_COLOR, 'Invalidation')
+    line(spec.liquidation, POSITION_LIQUIDATION_COLOR, 'Liquidation')
     const zone = (y: number): ReadonlyArray<{ x: number; y: number }> => [
       { x: entryX, y: entryY },
       { x: right, y: entryY },
@@ -379,7 +377,7 @@ export function computeDrawingGeometry(
       toUtcSeconds(spec.points[0].ts),
       toUtcSeconds(spec.points[1].ts),
     )
-    const label = `${t('chart.draw.readout.bars', { n: bars })} · ${timeSpanReadout(
+    const label = `${plural(bars, 'bar')} · ${timeSpanReadout(
       spec.points[0].ts,
       spec.points[1].ts,
     )}`
@@ -464,7 +462,7 @@ export function computeDrawingGeometry(
       toUtcSeconds(spec.points[0].ts),
       toUtcSeconds(spec.points[1].ts),
     )
-    const label = `${t('chart.draw.readout.bars', { n: bars })} · ${timeSpanReadout(
+    const label = `${plural(bars, 'bar')} · ${timeSpanReadout(
       spec.points[0].ts,
       spec.points[1].ts,
     )} · ${priceDeltaReadout(spec.points[0].price, spec.points[1].price)}`

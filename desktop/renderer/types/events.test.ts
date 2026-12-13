@@ -250,13 +250,16 @@ describe('SSE envelope schema parity (TS ↔ pydantic)', () => {
     expect(propertyNames(dumped.DrawingSpec)).toEqual([
       'basis',
       'id',
+      'invalidation',
       'kind',
+      'liquidation',
       'points',
       'provenance',
       'rationale',
       'stop',
       'style',
       'target',
+      'targets',
     ])
     // `id` has a default_factory → NOT in pydantic `required`, but it is always
     // present on the wire (generated when omitted), so the TS marks it required.

@@ -48,6 +48,13 @@ const EMIT = new Set([
   'AlertOut',
   'AlertsPage',
   'SseTicketResponse',
+  'Position',
+  'AccountSettings',
+  'PositionRisk',
+  'TargetR',
+  'LiquidationRead',
+  'FundingCarry',
+  'TrailingStop',
 ])
 
 const HEADER = [
@@ -151,8 +158,11 @@ function mapType(schema, schemas = {}, imports = new Set()) {
         return 'boolean'
       case 'null':
         return 'null'
-      case 'array':
-        return `${mapType(schema.items ?? {}, schemas, imports)}[]`
+      case 'array': {
+        // Parenthesise a union element type: `'a' | 'b'[]` would type only `'b'` as the array.
+        const item = mapType(schema.items ?? {}, schemas, imports)
+        return item.includes(' | ') ? `(${item})[]` : `${item}[]`
+      }
       case 'object':
         if (
           'additionalProperties' in schema &&

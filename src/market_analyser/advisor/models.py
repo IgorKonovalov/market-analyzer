@@ -264,6 +264,8 @@ class PositionRisk(BaseModel):
     symbol: str
     venue: Venue
     side: Side
+    margin_mode: MarginMode
+    leverage: float
     timeframe: str
     as_of: datetime
     mark: float

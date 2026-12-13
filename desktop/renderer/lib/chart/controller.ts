@@ -1,380 +1,441 @@
 /**
- * ChartController — the imperative lightweight-charts core extracted from
- * CandlestickChart (Plan 0098 / ADR-0092). Owns the chart instance, the main +
- * always-on series (SeriesRegistry), the PaneRegistry, and the five main-series
- * primitives (PrimitiveHub), behind a declarative API the React component drives.
- * Plain TypeScript — no React import.
+ * ChartController — the imperative lightweight-charts core behind
+ * `CandlestickChart`. Plain TypeScript, no React: the component creates one per
+ * chart, mounts it in a single effect, feeds it through the setters below, and
+ * disposes it (`chart.remove()`) on unmount.
  *
- * The declarative API: `mount` / `setBars` / `dispose` (lifecycle), `setOverlays` /
- * `setPriceLines` / `setOscillators` (reconcilers), `setTrendlines` / `setIchimoku` /
- * `setDivergences` / `setMarkers` (primitive feeds), `restyle` and
- * `setTimeframeAxis`. The work lives in focused sub-units (SeriesRegistry, PrimitiveHub,
- * OverlayReconciler, OscillatorPaneReconciler, restyle) so this facade only
- * delegates. The component instantiates the controller once and reuses it across
- * candle-type rebuilds (dispose → mount on the same instance); the exposed ref-object
- * identities are stable across that rebuild, matching the component refs the few
- * still-external hooks (OBV pane, fib/pivot, anchored VWAP, market structure) capture.
+ * What it draws: candles with a volume band on the price pane, moving-average
+ * lines, the agent's horizontal levels (`price_line` overlays), oscillator
+ * sub-panes (RSI, MACD histogram, MFI, OBV — the oscillators a `chart.divergences`
+ * segment can pivot against), the pattern trendlines, divergence segments, the
+ * freeform drawings, annotation and swing-structure markers, and the owner's
+ * position overlay.
+ *
+ * lightweight-charts 5.2 has no `IPaneApi.setVisible`, so hiding the oscillator
+ * stack removes its panes and showing it re-creates them.
  */
-import { ColorType, createChart } from 'lightweight-charts'
-import type { IChartApi, ISeriesApi, Logical } from 'lightweight-charts'
+import {
+  CandlestickSeries,
+  ColorType,
+  HistogramSeries,
+  LineSeries,
+  createChart,
+  createSeriesMarkers,
+} from 'lightweight-charts'
+import type {
+  IChartApi,
+  IPriceLine,
+  ISeriesApi,
+  ISeriesMarkersPluginApi,
+  LineData,
+  Logical,
+  SeriesMarker,
+  Time,
+  UTCTimestamp,
+} from 'lightweight-charts'
 
+import { toLightweightBar } from '../../api/client'
 import type { Bar } from '../../types/sidecar/bar'
-import type { CandleSeriesType } from '../chartStyle'
-import { resolveChartStyle } from '../chartStyle'
+import type { Divergence, OverlaySpec, TrendlineSpec } from '../../types/events'
 import { monthlyTickMarkFormatter } from '../chartAxis'
-import type { ChartMarker } from '../markers'
 import {
-  PRICE_SCALE_ID,
-  PRICE_SCALE_MARGINS,
-  VOLUME_SCALE_ID,
-  VOLUME_SCALE_MARGINS,
-  chartColorsFrom,
-  type MainSeries,
-  type OverlayEntry,
-} from '../chartSeries'
-import { PaneRegistry } from '../panes'
-import type { EffectiveTheme } from '../theme'
-import type { DivergencePrimitive } from '../divergences'
-import type { DrawingPrimitive } from '../drawings'
-import type { IchimokuPrimitive } from '../ichimoku'
-import type { PatternSpanPrimitive } from '../spans'
-import type { TrendlinePrimitive } from '../trendlines'
-import type { Divergence, OverlayKind, OverlaySpec, TrendlineSpec } from '../../types/events'
+  DivergencePrimitive,
+  divergenceOscillatorToPaneKind,
+  readDivergenceColors,
+} from '../divergences'
+import { DrawingPrimitive } from '../drawings'
+import { computeEma, computeSma } from '../indicators'
+import { annotationsToMarkers, toUtcSeconds, type ChartMarker } from '../markers'
 import type { MarketStructureResult } from '../marketStructure'
-import type { HoverableLevel, StructureMarkerPoint } from '../tooltip'
-import { applyRestyle } from './restyle'
-import { ObvPaneReconciler } from './obvPane'
+import { computeMacdHist, computeRsi } from '../oscillators'
 import {
-  OverlayReconciler,
-  type OverlayReconcileParams,
-  type PriceLineReconcileParams,
-} from './overlayReconciler'
-import { OscillatorPaneReconciler, type OscillatorPaneEntry } from './oscillatorPanes'
-import { PrimitiveHub } from './primitiveHub'
-import type { Holder, MutRef } from './ref'
-import { SeriesRegistry } from './seriesRegistry'
+  PositionZonesPrimitive,
+  createPositionLines,
+  type PositionOverlaySpec,
+} from '../positionOverlay'
+import { TrendlinePrimitive, readTrendlineColors } from '../trendlines'
+import { computeMfi, computeObv, computeVolumeBars } from '../volume'
+import { readChartColors, type ChartColors } from './colors'
+import type { MutRef } from './ref'
 
-export interface MountOptions {
-  candleType: CandleSeriesType
-  theme: EffectiveTheme
+export type OscillatorKind = 'rsi' | 'macd' | 'mfi' | 'obv'
+export const OSCILLATOR_KINDS: ReadonlySet<string> = new Set(['rsi', 'macd', 'mfi', 'obv'])
+
+export interface MaLine {
+  kind: 'ema' | 'sma'
+  period: number
+  /** The first line of a pair takes the fast colour, the second the slow one. */
+  tone: 'fast' | 'slow'
+}
+
+export interface StructurePoint {
+  time: UTCTimestamp
+  label: string
+}
+
+const VOLUME_SCALE_ID = 'volume'
+// Candles in the upper band of the price pane, volume hugging its bottom.
+const PRICE_SCALE_MARGINS = { top: 0.05, bottom: 0.2 }
+const VOLUME_SCALE_MARGINS = { top: 0.82, bottom: 0 }
+const OSCILLATOR_PANE_HEIGHT = 110
+const OSCILLATOR_TITLES: Record<OscillatorKind, string> = {
+  rsi: 'RSI 14',
+  macd: 'MACD hist',
+  mfi: 'MFI 14',
+  obv: 'OBV',
+}
+/** A change-of-character stands apart from the trend colours. */
+const CHOCH_COLOR = '#f59e0b'
+
+function oscillatorData(kind: OscillatorKind, bars: Bar[]): LineData[] {
+  if (kind === 'rsi') return computeRsi(bars)
+  if (kind === 'macd') return computeMacdHist(bars)
+  if (kind === 'mfi') return computeMfi(bars)
+  return computeObv(bars)
+}
+
+interface OscillatorPane {
+  kind: OscillatorKind
+  series: ISeriesApi<'Line'>
+  divergence: DivergencePrimitive
 }
 
 export class ChartController {
-  private readonly seriesRegistry = new SeriesRegistry()
-  private readonly primitives = new PrimitiveHub()
-  private readonly overlays = new OverlayReconciler()
-  private readonly oscillators = new OscillatorPaneReconciler()
-  private readonly obvPane = new ObvPaneReconciler()
-
   readonly chartRef: MutRef<IChartApi> = { current: null }
-  readonly paneRegistryRef: MutRef<PaneRegistry> = { current: null }
+  readonly seriesRef: MutRef<ISeriesApi<'Candlestick'>> = { current: null }
+  readonly trendlinePrimitiveRef: MutRef<TrendlinePrimitive> = { current: null }
+  readonly divergencePricePrimitiveRef: MutRef<DivergencePrimitive> = { current: null }
+  readonly drawingPrimitiveRef: MutRef<DrawingPrimitive> = { current: null }
+  /** MA line series by `kind:period`, read by the hover tooltip. */
+  readonly lineSeries = new Map<string, { line: MaLine; series: ISeriesApi<'Line'> }>()
 
-  private containerEl: HTMLDivElement | null = null
-  private candleType: CandleSeriesType = 'candles'
+  private container: HTMLDivElement | null = null
+  private colors: ChartColors | null = null
+  private volume: ISeriesApi<'Histogram'> | null = null
+  private oscillators: OscillatorPane[] = []
+  private levelLines: IPriceLine[] = []
+  private positionLines: IPriceLine[] = []
+  private zones: PositionZonesPrimitive | null = null
+  private annotationMarkers: ISeriesMarkersPluginApi<Time> | null = null
+  private structureMarkers: ISeriesMarkersPluginApi<Time> | null = null
   private prevBars: Bar[] | null = null
-  private prevFirstTs: number | null = null
-  private barCountValue = 0
+  private prevFirstMs: number | null = null
+  private barCount = 0
 
-  // — Read handles for the still-React hooks. Removed as later phases fold each
-  //   concern into the controller. Every getter returns a stable ref-object
-  //   (created once in a sub-unit's field), so hook effects can capture them. —
-  get seriesRef(): MutRef<MainSeries> {
-    return this.seriesRegistry.mainRef
-  }
-  get volumeSeriesRef(): MutRef<ISeriesApi<'Histogram'>> {
-    return this.seriesRegistry.volumeRef
-  }
-  get volumeMaSeriesRef(): MutRef<ISeriesApi<'Line'>> {
-    return this.seriesRegistry.volumeMaRef
-  }
-  get vwapSeriesRef(): MutRef<ISeriesApi<'Line'>> {
-    return this.seriesRegistry.vwapRef
-  }
-  get spanPrimitiveRef(): MutRef<PatternSpanPrimitive> {
-    return this.primitives.spanRef
-  }
-  get trendlinePrimitiveRef(): MutRef<TrendlinePrimitive> {
-    return this.primitives.trendlineRef
-  }
-  get ichimokuPrimitiveRef(): MutRef<IchimokuPrimitive> {
-    return this.primitives.ichimokuRef
-  }
-  get divergencePricePrimitiveRef(): MutRef<DivergencePrimitive> {
-    return this.primitives.divergencePriceRef
-  }
-  get drawingPrimitiveRef(): MutRef<DrawingPrimitive> {
-    return this.primitives.drawingRef
-  }
-  /** ema/sma overlay series map — read by the test hook + restyle path. */
-  get overlaySeriesRef(): Holder<Map<string, OverlayEntry>> {
-    return this.overlays.overlaySeriesRef
-  }
-  /** Supertrend up/down series map — read by the restyle path. */
-  get supertrendSeriesRef(): Holder<
-    Map<string, { up: ISeriesApi<'Line'>; down: ISeriesApi<'Line'> }>
-  > {
-    return this.overlays.supertrendSeriesRef
-  }
-  /** Oscillator sub-panes map — read by `useDivergences` (fed per-pane). */
-  get oscillatorPanesRef(): Holder<Map<string, OscillatorPaneEntry>> {
-    return this.oscillators.panesRef
-  }
-  /** OBV line series (lazy) — read by the test hook. */
-  get obvSeriesRef(): MutRef<ISeriesApi<'Line'>> {
-    return this.obvPane.seriesRef
-  }
-  /** Bars currently set on the main series (0 when unmounted), for the test hook. */
-  get barCount(): number {
-    return this.seriesRegistry.mainRef.current !== null ? this.barCountValue : 0
-  }
-
-  /** Create the chart, its series, panes, scale margins and primitives. Idempotent
-   * with `dispose`: the component's creation effect keys on `candleType`, so a
-   * candle-type change disposes then re-mounts on this same instance (the series
-   * type is fixed at creation). Resolves every style token to a concrete colour at
-   * mount — lightweight-charts hands these to canvas APIs that don't resolve CSS
-   * variables. */
-  mount(container: HTMLDivElement, opts: MountOptions): void {
-    this.candleType = opts.candleType
-    this.containerEl = container
-    const style = resolveChartStyle(container, opts.theme)
-    const colors = chartColorsFrom(style)
-
+  mount(container: HTMLDivElement): void {
+    this.container = container
+    const colors = readChartColors(container)
+    this.colors = colors
     const chart = createChart(container, {
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: colors.text,
       },
-      grid: {
-        vertLines: { color: colors.border },
-        horzLines: { color: colors.border },
-      },
-      timeScale: {
-        timeVisible: false,
-        secondsVisible: false,
-      },
+      grid: { vertLines: { color: colors.border }, horzLines: { color: colors.border } },
+      timeScale: { timeVisible: false, secondsVisible: false },
       autoSize: true,
     })
-
-    this.seriesRegistry.create(chart, opts.candleType, style, colors)
-    // The pane registry owns every sub-pane below the price pane (the OBV pane and
-    // the oscillator panes, both lazily reconciled by their hooks). Volume/VWAP stay
-    // on pane 0.
-    this.paneRegistryRef.current = new PaneRegistry(chart)
-    // Candles occupy the upper band of the price pane; volume hugs its bottom.
-    chart.priceScale(PRICE_SCALE_ID).applyOptions({ scaleMargins: PRICE_SCALE_MARGINS })
+    const series = chart.addSeries(CandlestickSeries, {})
+    this.volume = chart.addSeries(HistogramSeries, {
+      priceScaleId: VOLUME_SCALE_ID,
+      priceFormat: { type: 'volume' },
+      priceLineVisible: false,
+      lastValueVisible: false,
+    })
+    chart.priceScale('right').applyOptions({ scaleMargins: PRICE_SCALE_MARGINS })
     chart.priceScale(VOLUME_SCALE_ID).applyOptions({ scaleMargins: VOLUME_SCALE_MARGINS })
 
-    const series = this.seriesRegistry.mainRef.current
-    if (series !== null) this.primitives.attach(series, container, colors)
+    // Attached once so they ride the series and die with `chart.remove()`. The
+    // zones go first so they paint beneath everything else on the price pane.
+    this.zones = new PositionZonesPrimitive()
+    series.attachPrimitive(this.zones)
+    const trendlines = new TrendlinePrimitive(readTrendlineColors(container))
+    series.attachPrimitive(trendlines)
+    const divergence = new DivergencePrimitive('price', readDivergenceColors(container))
+    series.attachPrimitive(divergence)
+    const drawing = new DrawingPrimitive()
+    series.attachPrimitive(drawing)
+    this.annotationMarkers = createSeriesMarkers(series)
+    this.structureMarkers = createSeriesMarkers(series)
 
     this.chartRef.current = chart
+    this.seriesRef.current = series
+    this.trendlinePrimitiveRef.current = trendlines
+    this.divergencePricePrimitiveRef.current = divergence
+    this.drawingPrimitiveRef.current = drawing
+    this.applyColors()
   }
 
-  /** Push `bars` into the main + always-on series. A left-edge prepend (lazy paging,
-   * Plan 0030) shifts the visible logical range right by the prepended count so the
-   * viewport stays anchored; any other genuine data change fits the content; an
-   * overlay/legend re-render that leaves `bars` identity intact does neither. */
+  /** Re-read the theme tokens and recolour the chart in place (no remount). The
+   * caller re-runs the colour-bearing feeds (levels, markers, primitives) after. */
+  applyColors(): void {
+    const chart = this.chartRef.current
+    const series = this.seriesRef.current
+    if (chart === null || series === null || this.container === null) return
+    const c = readChartColors(this.container)
+    this.colors = c
+    chart.applyOptions({
+      layout: { textColor: c.text },
+      grid: { vertLines: { color: c.border }, horzLines: { color: c.border } },
+    })
+    series.applyOptions({
+      upColor: c.up,
+      downColor: c.down,
+      wickUpColor: c.up,
+      wickDownColor: c.down,
+      borderUpColor: c.up,
+      borderDownColor: c.down,
+    })
+    for (const { line, series: s } of this.lineSeries.values()) {
+      s.applyOptions({ color: line.tone === 'fast' ? c.maFast : c.maSlow })
+    }
+    for (const pane of this.oscillators)
+      pane.series.applyOptions({ color: this.oscColor(pane.kind) })
+    this.trendlinePrimitiveRef.current?.setColors(readTrendlineColors(this.container))
+    const divColors = readDivergenceColors(this.container)
+    this.divergencePricePrimitiveRef.current?.setColors(divColors)
+    for (const pane of this.oscillators) pane.divergence.setColors(divColors)
+  }
+
+  /** Push bars. A left-edge prepend (lazy paging) shifts the visible logical range
+   * by the prepended count so the viewport stays put; any other genuine data
+   * change fits the content. */
   setBars(bars: Bar[]): void {
     const chart = this.chartRef.current
-    const series = this.seriesRegistry.mainRef.current
+    const series = this.seriesRef.current
     if (chart === null || series === null) return
+    const firstMs = bars.length > 0 ? new Date(bars[0].event_ts).getTime() : null
+    const prevFirst = this.prevFirstMs
+    const grewOnLeft = prevFirst !== null && firstMs !== null && firstMs < prevFirst
+    const before = grewOnLeft ? chart.timeScale().getVisibleLogicalRange() : null
 
-    const newFirstMs = bars.length > 0 ? new Date(bars[0].event_ts).getTime() : null
-    const prevFirstMs = this.prevFirstTs
-    const grewOnLeft = prevFirstMs !== null && newFirstMs !== null && newFirstMs < prevFirstMs
-    const rangeBeforePrepend = grewOnLeft ? chart.timeScale().getVisibleLogicalRange() : null
+    series.setData(bars.map(toLightweightBar))
+    this.volume?.setData(computeVolumeBars(bars))
+    this.barCount = bars.length
 
-    this.seriesRegistry.setData(bars, this.candleType)
-    this.barCountValue = bars.length
-
-    const barsChanged = this.prevBars !== bars
-    if (grewOnLeft && rangeBeforePrepend !== null && prevFirstMs !== null) {
+    if (grewOnLeft && before !== null && prevFirst !== null) {
       let prepended = 0
-      for (const b of bars) {
-        if (new Date(b.event_ts).getTime() < prevFirstMs) prepended += 1
-        else break
+      while (prepended < bars.length && new Date(bars[prepended].event_ts).getTime() < prevFirst) {
+        prepended += 1
       }
       chart.timeScale().setVisibleLogicalRange({
-        from: (rangeBeforePrepend.from + prepended) as Logical,
-        to: (rangeBeforePrepend.to + prepended) as Logical,
+        from: (before.from + prepended) as Logical,
+        to: (before.to + prepended) as Logical,
       })
-    } else if (barsChanged) {
+    } else if (this.prevBars !== bars) {
       chart.timeScale().fitContent()
     }
     this.prevBars = bars
-    this.prevFirstTs = newFirstMs
+    this.prevFirstMs = firstMs
   }
 
-  /** Reconcile the price-pane overlay line-series families (ema/sma, supertrend,
-   * bbands). No-op until mounted. The caller keys its effect on bars/overlays/hidden
-   * (not the theme) — a created series takes its colour from the theme, but existing
-   * series recolour in place via `restyle`. */
-  setOverlays(params: OverlayReconcileParams): void {
+  /** Reconcile the moving-average lines by `kind:period`. */
+  setLines(bars: Bar[], lines: ReadonlyArray<MaLine>): void {
     const chart = this.chartRef.current
-    if (chart === null) return
-    this.overlays.reconcile(chart, this.containerEl, params)
+    const c = this.colors
+    if (chart === null || c === null) return
+    const wanted = new Map(lines.map((l) => [`${l.kind}:${l.period}`, l]))
+    for (const [key, entry] of this.lineSeries) {
+      if (!wanted.has(key)) {
+        chart.removeSeries(entry.series)
+        this.lineSeries.delete(key)
+      }
+    }
+    for (const [key, line] of wanted) {
+      let entry = this.lineSeries.get(key)
+      if (entry === undefined) {
+        const series = chart.addSeries(LineSeries, {
+          color: line.tone === 'fast' ? c.maFast : c.maSlow,
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: false,
+        })
+        entry = { line, series }
+        this.lineSeries.set(key, entry)
+      }
+      const compute = line.kind === 'ema' ? computeEma : computeSma
+      entry.series.setData(compute(bars, line.period))
+    }
   }
 
-  /** Reconcile the horizontal `price_line` overlays on the main series. Recolours in
-   * place, so the caller keys its effect on the theme + styleVersion. */
-  setPriceLines(params: PriceLineReconcileParams): void {
-    const series = this.seriesRegistry.mainRef.current
-    if (series === null) return
-    this.overlays.reconcilePriceLines(series, this.containerEl, params)
+  /** The agent's horizontal levels: support reads bullish, resistance bearish. */
+  setLevels(overlays: ReadonlyArray<OverlaySpec>): void {
+    const series = this.seriesRef.current
+    const c = this.colors
+    if (series === null || c === null) return
+    for (const line of this.levelLines) series.removePriceLine(line)
+    this.levelLines = overlays
+      .filter((o) => o.kind === 'price_line' && o.price != null)
+      .map((o) =>
+        series.createPriceLine({
+          price: o.price as number,
+          color: o.role === 'support' ? c.bullish : o.role === 'resistance' ? c.bearish : c.accent,
+          axisLabelVisible: true,
+          title: o.label ?? '',
+        }),
+      )
   }
 
-  /** Reconcile the oscillator sub-panes against the desired + divergence-required
-   * oscillator set. No-op until the chart + pane registry exist. */
-  setOscillators(params: {
-    bars: Bar[]
-    overlays: ReadonlyArray<OverlaySpec> | undefined
-    hidden: ReadonlySet<string>
-    requiredKinds: ReadonlySet<OverlayKind>
-  }): void {
+  /** One sub-pane per oscillator kind, in the given order. The stack is rebuilt
+   * when the set changes (pane indices shift on removal); otherwise data only. */
+  setOscillators(bars: Bar[], kinds: ReadonlyArray<OscillatorKind>): void {
     const chart = this.chartRef.current
-    const registry = this.paneRegistryRef.current
-    if (chart === null || registry === null) return
-    this.oscillators.reconcile(chart, registry, params)
+    if (chart === null || this.container === null) return
+    const same =
+      kinds.length === this.oscillators.length &&
+      kinds.every((k, i) => this.oscillators[i].kind === k)
+    if (!same) {
+      // Remove bottom-up so the remaining indices stay valid; an emptied pane is
+      // dropped by the library.
+      for (const pane of [...this.oscillators].reverse()) chart.removeSeries(pane.series)
+      const divColors = readDivergenceColors(this.container)
+      this.oscillators = kinds.map((kind, i) => {
+        const series = chart.addSeries(
+          LineSeries,
+          {
+            color: this.oscColor(kind),
+            lineWidth: 2,
+            priceLineVisible: false,
+            title: OSCILLATOR_TITLES[kind],
+          },
+          i + 1,
+        )
+        chart.panes()[i + 1]?.setHeight(OSCILLATOR_PANE_HEIGHT)
+        const divergence = new DivergencePrimitive('oscillator', divColors)
+        series.attachPrimitive(divergence)
+        return { kind, series, divergence }
+      })
+    }
+    for (const pane of this.oscillators) pane.series.setData(oscillatorData(pane.kind, bars))
   }
 
-  /** Feed the trendline primitive its specs + hovered legend group. */
-  setTrendlines(specs: ReadonlyArray<TrendlineSpec>, highlightKey: string | null): void {
-    this.primitives.setTrendlines(this.containerEl, specs, highlightKey)
-  }
-
-  /** Feed the Ichimoku primitive its geometries + reserve trailing axis space. */
-  setIchimoku(params: {
-    bars: Bar[]
-    overlays: ReadonlyArray<OverlaySpec> | undefined
-    hidden: ReadonlySet<string>
-  }): void {
-    this.primitives.setIchimoku(
-      this.chartRef.current,
-      this.containerEl,
-      params.bars,
-      params.overlays,
-      params.hidden,
-    )
-  }
-
-  /** Feed the price + OBV + oscillator-pane divergence primitives their segments. */
+  /** Price-pivot segments on the price pane; each oscillator's segments on its pane. */
   setDivergences(divergences: ReadonlyArray<Divergence>): void {
-    this.primitives.setDivergences(
-      this.containerEl,
-      divergences,
-      this.obvPane.divergencePrimitiveRef.current,
-      this.oscillators.panesRef.current,
-    )
+    this.divergencePricePrimitiveRef.current?.setDivergences(divergences)
+    for (const pane of this.oscillators) {
+      pane.divergence.setDivergences(
+        divergences.filter((d) => divergenceOscillatorToPaneKind(d.oscillator) === pane.kind),
+      )
+    }
   }
 
-  /** Reconcile the lazy OBV sub-pane (create/remove + line data). */
-  setObv(params: {
-    bars: Bar[]
-    hidden: ReadonlySet<string>
-    divergences: ReadonlyArray<Divergence>
-    theme: EffectiveTheme
-  }): void {
-    this.obvPane.reconcile(
-      this.chartRef.current,
-      this.containerEl,
-      this.paneRegistryRef.current,
-      params,
-    )
+  setTrendlines(specs: ReadonlyArray<TrendlineSpec>): void {
+    this.trendlinePrimitiveRef.current?.setTrendlines(specs)
   }
 
-  /** Reconcile the fib/pivot horizontal price lines; returns the drawn levels for
-   * the hover tooltip. */
-  setStructureLevels(params: {
-    bars: Bar[]
-    overlays: ReadonlyArray<OverlaySpec> | undefined
-    hidden: ReadonlySet<string>
-  }): HoverableLevel[] {
-    const series = this.seriesRegistry.mainRef.current
-    if (series === null) return []
-    return this.overlays.reconcileStructureLevels(series, params)
-  }
-
-  /** Reconcile the anchored-VWAP line series. */
-  setAnchoredVwap(params: {
-    bars: Bar[]
-    overlays: ReadonlyArray<OverlaySpec> | undefined
-    hidden: ReadonlySet<string>
-  }): void {
-    const chart = this.chartRef.current
-    if (chart === null) return
-    this.overlays.reconcileAnchoredVwap(chart, params)
-  }
-
-  /** Draw the market-structure labels/glyphs; returns the drawn points for the
-   * hover tooltip. */
-  setMarketStructure(params: {
-    structure: MarketStructureResult
-    bars: Bar[]
-    hidden: ReadonlySet<string>
-    theme: EffectiveTheme
-  }): StructureMarkerPoint[] {
-    return this.primitives.setMarketStructure(
-      this.seriesRegistry.mainRef.current,
-      this.containerEl,
-      params,
-    )
-  }
-
-  /** Feed the candlestick markers plugin + the pattern-span band. */
-  setMarkers(params: {
-    drawnMarkers: ChartMarker[]
-    clickedBarTs: string | null
-    highlightGroup: string | null
-    theme: EffectiveTheme
-  }): void {
-    this.primitives.setMarkers(this.seriesRegistry.mainRef.current, this.containerEl, params)
-  }
-
-  /** Re-apply the existing chart's colours + widths in place (no remount). */
-  restyle(theme: EffectiveTheme): void {
-    applyRestyle({
-      chart: this.chartRef.current,
-      mainSeries: this.seriesRegistry.mainRef.current,
-      container: this.containerEl,
-      candleType: this.candleType,
-      theme,
-      volumeSeries: this.seriesRegistry.volumeRef.current,
-      volumeMaSeries: this.seriesRegistry.volumeMaRef.current,
-      vwapSeries: this.seriesRegistry.vwapRef.current,
-      obvSeries: this.obvPane.seriesRef.current,
-      overlaySeries: this.overlays.overlaySeriesRef.current,
-      supertrendSeries: this.overlays.supertrendSeriesRef.current,
+  /** Annotation markers plus the clicked-bar affordance. */
+  setMarkers(markers: ReadonlyArray<ChartMarker>, clickedBarTs: string | null): void {
+    const c = this.colors
+    if (this.annotationMarkers === null || c === null) return
+    const out: SeriesMarker<UTCTimestamp>[] = annotationsToMarkers(markers, {
+      bullish: c.bullish,
+      bearish: c.bearish,
     })
+    if (clickedBarTs !== null) {
+      out.push({
+        time: toUtcSeconds(clickedBarTs),
+        position: 'aboveBar',
+        shape: 'circle',
+        color: c.accent,
+        text: clickedBarTs.slice(0, 10),
+      })
+      out.sort((a, b) => a.time - b.time)
+    }
+    this.annotationMarkers.setMarkers(out)
   }
 
-  /** The `1mo` timeframe gets month/year tick marks; every other timeframe the
-   * library default. Re-applied on a rebuild (the fresh chart needs the formatter). */
+  /** HH/HL/LH/LL at confirmed swing pivots plus BOS/CHoCH glyphs, on their own
+   * markers plugin. `null` clears. Returns the drawn points for the tooltip. */
+  setStructure(structure: MarketStructureResult | null, bars: Bar[]): StructurePoint[] {
+    const c = this.colors
+    if (this.structureMarkers === null || c === null) return []
+    const out: SeriesMarker<UTCTimestamp>[] = []
+    for (const { pivot, label } of structure?.labeledPivots ?? []) {
+      const high = pivot.kind === 'high'
+      out.push({
+        time: toUtcSeconds(pivot.ts),
+        position: high ? 'aboveBar' : 'belowBar',
+        shape: high ? 'arrowDown' : 'arrowUp',
+        color: label === 'HH' || label === 'HL' ? c.bullish : c.bearish,
+        text: label,
+      })
+    }
+    for (const event of structure?.events ?? []) {
+      const bar = bars[event.barIndex]
+      if (bar === undefined) continue
+      const bullish = event.direction === 'bullish'
+      out.push({
+        time: toUtcSeconds(bar.event_ts),
+        position: bullish ? 'aboveBar' : 'belowBar',
+        shape: 'circle',
+        color: event.kind === 'CHoCH' ? CHOCH_COLOR : bullish ? c.bullish : c.bearish,
+        text: event.kind,
+      })
+    }
+    out.sort((a, b) => a.time - b.time)
+    this.structureMarkers.setMarkers(out)
+    return out.map((m) => ({ time: m.time, label: m.text ?? '' }))
+  }
+
+  setPositions(specs: ReadonlyArray<PositionOverlaySpec>): void {
+    const series = this.seriesRef.current
+    const c = this.colors
+    if (series === null || c === null) return
+    for (const line of this.positionLines) series.removePriceLine(line)
+    this.positionLines = createPositionLines(series, specs, c.accent)
+    this.zones?.setPositions(specs)
+  }
+
+  /** `1mo` gets month/year tick marks; every other timeframe the library default. */
   setTimeframeAxis(timeframe: string | undefined): void {
-    const chart = this.chartRef.current
-    if (chart === null) return
-    chart.applyOptions({
-      timeScale: {
-        tickMarkFormatter: timeframe === '1mo' ? monthlyTickMarkFormatter : undefined,
-      },
+    this.chartRef.current?.applyOptions({
+      timeScale: { tickMarkFormatter: timeframe === '1mo' ? monthlyTickMarkFormatter : undefined },
     })
   }
 
-  /** Dispose the chart (which disposes its series, panes and primitives) and drop
-   * all bookkeeping. Symmetric with `mount` — a mount → dispose → mount round-trip
-   * leaves no stranded primitive or leaked chart. */
+  /** What is actually drawn, for the e2e test hook. */
+  renderedKinds(): Array<{ kind: string; period?: number | null }> {
+    if (this.seriesRef.current === null) return []
+    return [
+      { kind: 'candlestick' },
+      { kind: 'volume' },
+      ...[...this.lineSeries.values()].map(({ line }) => ({
+        kind: line.kind,
+        period: line.period,
+      })),
+      ...this.oscillators.map((p) => ({ kind: p.kind })),
+    ]
+  }
+
+  get bars(): number {
+    return this.seriesRef.current !== null ? this.barCount : 0
+  }
+
   dispose(): void {
     this.chartRef.current?.remove()
     this.chartRef.current = null
-    this.paneRegistryRef.current = null
-    this.containerEl = null
-    this.seriesRegistry.clear()
-    this.primitives.clear()
-    this.overlays.clear()
-    this.oscillators.clear()
-    this.obvPane.clear()
+    this.seriesRef.current = null
+    this.trendlinePrimitiveRef.current = null
+    this.divergencePricePrimitiveRef.current = null
+    this.drawingPrimitiveRef.current = null
+    this.lineSeries.clear()
+    this.container = null
+    this.colors = null
+    this.volume = null
+    this.oscillators = []
+    this.levelLines = []
+    this.positionLines = []
+    this.zones = null
+    this.annotationMarkers = null
+    this.structureMarkers = null
     this.prevBars = null
-    this.prevFirstTs = null
-    this.barCountValue = 0
+    this.prevFirstMs = null
+    this.barCount = 0
+  }
+
+  private oscColor(kind: OscillatorKind): string {
+    const c = this.colors
+    if (c === null) return '#888888'
+    return kind === 'obv' ? c.obv : kind === 'macd' ? c.maSlow : c.maFast
   }
 }

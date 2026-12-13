@@ -12,13 +12,9 @@ import type { LineData } from 'lightweight-charts'
 import {
   VOLUME_BEARISH_COLOR,
   VOLUME_BULLISH_COLOR,
-  computeAccumulationDistribution,
-  computeChaikinMoneyFlow,
   computeMfi,
   computeObv,
   computeVolumeBars,
-  computeVolumeMa,
-  computeVwap,
 } from './volume'
 import type { Bar } from '../types/sidecar/bar'
 
@@ -67,82 +63,6 @@ describe('computeVolumeBars', () => {
 
   it('returns an empty array for empty bars', () => {
     expect(computeVolumeBars([])).toEqual([])
-  })
-})
-
-describe('computeVolumeMa', () => {
-  it('produces correct trailing MA(3) values over a known volume series', () => {
-    const volumes = [100, 200, 300, 400, 500]
-    const bars = volumes.map((v, i) => flatBar(i, 10, v))
-    // MA(3): (100+200+300)/3=200, (200+300+400)/3=300, (300+400+500)/3=400
-    expect(computeVolumeMa(bars, 3).map((p) => p.value)).toEqual([200, 300, 400])
-  })
-
-  it('returns N - period + 1 points starting at the (period-1)th bar', () => {
-    const bars = [100, 200, 300, 400, 500].map((v, i) => flatBar(i, 10, v))
-    const ma = computeVolumeMa(bars, 3)
-    expect(ma).toHaveLength(bars.length - 3 + 1)
-    expect(ma[0].time).toBe(Math.floor(new Date(bars[2].event_ts).getTime() / 1000))
-  })
-
-  it('returns empty when period > bars.length or period <= 0', () => {
-    const bars = [100, 200].map((v, i) => flatBar(i, 10, v))
-    expect(computeVolumeMa(bars, 5)).toEqual([])
-    expect(computeVolumeMa(bars, 0)).toEqual([])
-  })
-
-  it('is lookahead-free: MA at bar k matches whether fed bars[0..=k] or the full series', () => {
-    const bars = [100, 200, 300, 400, 500, 600, 700].map((v, i) => flatBar(i, 10, v))
-    const full = computeVolumeMa(bars, 3)
-    for (let k = 2; k < bars.length; k++) {
-      const truncated = computeVolumeMa(bars.slice(0, k + 1), 3)
-      expect(truncated[truncated.length - 1].value).toBeCloseTo(full[k - 2].value)
-    }
-  })
-})
-
-describe('computeVwap', () => {
-  it('computes rolling trailing VWAP(2) of the typical price by hand', () => {
-    const bars: Bar[] = [
-      bar(day(0), { open: 9, high: 10, low: 8, close: 9, volume: 100 }), // tp = 9
-      bar(day(1), { open: 11, high: 12, low: 10, close: 11, volume: 300 }), // tp = 11
-      bar(day(2), { open: 13, high: 14, low: 12, close: 13, volume: 100 }), // tp = 13
-    ]
-    const vwap = computeVwap(bars, 2)
-    expect(vwap).toHaveLength(2) // starts at index period-1 = 1
-    // i=1: (9*100 + 11*300) / 400 = 4200/400 = 10.5
-    expect(vwap[0].value).toBeCloseTo(10.5)
-    // i=2: (11*300 + 13*100) / 400 = 4600/400 = 11.5
-    expect(vwap[1].value).toBeCloseTo(11.5)
-  })
-
-  it('skips a zero-volume window rather than emitting NaN/Infinity', () => {
-    const bars = Array.from({ length: 4 }, (_, i) =>
-      bar(day(i), { open: 10, high: 11, low: 9, close: 10, volume: 0 }),
-    )
-    const vwap = computeVwap(bars, 2)
-    expect(vwap).toEqual([])
-    expect(vwap.every((p) => Number.isFinite(p.value))).toBe(true)
-  })
-
-  it('returns empty when period > bars.length or period <= 0', () => {
-    const bars = [
-      bar(day(0), { open: 9, high: 10, low: 8, close: 9, volume: 100 }),
-      bar(day(1), { open: 11, high: 12, low: 10, close: 11, volume: 300 }),
-    ]
-    expect(computeVwap(bars, 5)).toEqual([])
-    expect(computeVwap(bars, 0)).toEqual([])
-  })
-
-  it('is lookahead-free: VWAP at bar k matches whether fed bars[0..=k] or the full series', () => {
-    const bars = Array.from({ length: 7 }, (_, i) =>
-      bar(day(i), { open: 10 + i, high: 12 + i, low: 8 + i, close: 10 + i, volume: 100 + 10 * i }),
-    )
-    const full = computeVwap(bars, 2)
-    for (let k = 1; k < bars.length; k++) {
-      const truncated = computeVwap(bars.slice(0, k + 1), 2)
-      expect(truncated[truncated.length - 1].value).toBeCloseTo(full[k - 1].value)
-    }
   })
 })
 
@@ -230,55 +150,6 @@ describe('computeMfi (pinned to analysis.volume.mfi)', () => {
       const trunc = computeMfi(MF_FIXTURE.slice(0, end), 3)
       const last = trunc[trunc.length - 1]
       expect(last.value).toBeCloseTo(full.find((p) => p.time === last.time)!.value, 6)
-    }
-  })
-})
-
-describe('computeChaikinMoneyFlow (pinned to analysis.volume.chaikin_money_flow)', () => {
-  it('matches within 1e-6 (period=3)', () => {
-    expectMfSeries(computeChaikinMoneyFlow(MF_FIXTURE, 3), [
-      [2, -0.1851851852],
-      [3, -0.2820512821],
-      [4, -0.1428571429],
-      [5, 0.1343283582],
-      [6, 0.0735930736],
-      [7, -0.2619047619],
-      [8, -0.1141666667],
-      [9, 0.2178571429],
-    ])
-  })
-
-  it('is lookahead-free', () => {
-    const full = computeChaikinMoneyFlow(MF_FIXTURE, 3)
-    for (let end = 3; end <= MF_FIXTURE.length; end++) {
-      const trunc = computeChaikinMoneyFlow(MF_FIXTURE.slice(0, end), 3)
-      const last = trunc[trunc.length - 1]
-      expect(last.value).toBeCloseTo(full.find((p) => p.time === last.time)!.value, 6)
-    }
-  })
-})
-
-describe('computeAccumulationDistribution (pinned to analysis.volume.accumulation_distribution)', () => {
-  it('matches within 1e-6, dense from bar 0', () => {
-    expectMfSeries(computeAccumulationDistribution(MF_FIXTURE), [
-      [0, 0.0],
-      [1, 66.6666666667],
-      [2, -83.3333333333],
-      [3, -183.3333333333],
-      [4, -33.3333333333],
-      [5, 6.6666666667],
-      [6, -126.6666666667],
-      [7, -216.6666666667],
-      [8, -84.6666666667],
-      [9, -4.6666666667],
-    ])
-  })
-
-  it('is lookahead-free (cumulative — value at k fixed once bars[0..=k] exist)', () => {
-    const full = computeAccumulationDistribution(MF_FIXTURE)
-    for (let end = 1; end <= MF_FIXTURE.length; end++) {
-      const trunc = computeAccumulationDistribution(MF_FIXTURE.slice(0, end))
-      expect(trunc[trunc.length - 1].value).toBeCloseTo(full[end - 1].value, 6)
     }
   })
 })

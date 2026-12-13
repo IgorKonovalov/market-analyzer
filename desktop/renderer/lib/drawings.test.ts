@@ -17,7 +17,10 @@ import {
   computeRayFarPoint,
   isFreePriceKind,
 } from './drawings'
-import { FIB_ANCHOR_COLOR, fibLevelColor } from './overlays'
+// The fib palette the drawing primitive uses (anchors slate, graded interior).
+const FIB_ANCHOR_COLOR = '#94a3b8'
+const FIB_COLORS: Record<string, string> = { '0.5': '#16a34a', '0.618': '#0d9488' }
+const fibLevelColor = (ratio: string): string => FIB_COLORS[ratio]
 
 const T1 = '2026-05-13T00:00:00Z'
 const T2 = '2026-05-15T00:00:00Z'

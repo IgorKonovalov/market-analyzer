@@ -2,16 +2,10 @@
  * Plan 0110 phase 3 — the pure watch-condition formatter.
  *
  * Pinned: the plan's canonical example (`{close, <=, 1831.62}` renders
- * `close ≤ 1831.62`), operator glyph mapping, localized pattern labels
- * (en + ru), strategy id passthrough, and the fall-back-to-slug rule for
+ * `close ≤ 1831.62`), operator glyph mapping, readable pattern labels, and the fall-back-to-slug rule for
  * unknown kinds / malformed params.
  */
-import { setLocale } from './i18n'
 import { formatWatchCondition } from './watchCondition'
-
-afterEach(() => {
-  setLocale('en')
-})
 
 describe('indicator_threshold', () => {
   it('renders the plan example: close ≤ 1831.62', () => {
@@ -44,20 +38,9 @@ describe('indicator_threshold', () => {
 })
 
 describe('pattern', () => {
-  it('renders the localized pattern label (en)', () => {
+  it('renders the pattern slug as words', () => {
     expect(formatWatchCondition('pattern', { pattern: 'bullish_engulfing' })).toBe(
       'bullish engulfing',
-    )
-  })
-
-  it('renders the localized pattern label (ru)', () => {
-    setLocale('ru')
-    expect(formatWatchCondition('pattern', { pattern: 'doji' })).toBe('дожи')
-  })
-
-  it('falls back to the raw slug for a pattern outside the glossary', () => {
-    expect(formatWatchCondition('pattern', { pattern: 'quadruple_bottom' })).toBe(
-      'quadruple_bottom',
     )
   })
 })

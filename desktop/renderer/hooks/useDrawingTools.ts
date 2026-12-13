@@ -74,8 +74,6 @@ export interface UseDrawingToolsParams {
    * the `chart.annotations` wire. Merged with the user layer for rendering +
    * hit-testing; hide-only (the user can suppress but not edit/delete them). */
   agentDrawings?: ReadonlyArray<DrawingSpec>
-  /** Rebuilt-chart token (candleType): re-feed the fresh primitive after a rebuild. */
-  rebuildToken?: unknown
 }
 
 export interface UseDrawingToolsResult {
@@ -102,7 +100,7 @@ interface DragState {
 export function useDrawingTools(
   containerRef: RefObject<HTMLDivElement>,
   chartRef: RefObject<IChartApi | null>,
-  seriesRef: RefObject<ISeriesApi<'Candlestick' | 'Bar' | 'Line' | 'Area'> | null>,
+  seriesRef: RefObject<ISeriesApi<'Candlestick'> | null>,
   primitiveRef: RefObject<DrawingPrimitive | null>,
   {
     symbol,
@@ -111,7 +109,6 @@ export function useDrawingTools(
     activeTool,
     onActiveToolChange,
     agentDrawings = EMPTY_DRAWINGS,
-    rebuildToken,
   }: UseDrawingToolsParams,
 ): UseDrawingToolsResult {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -189,14 +186,13 @@ export function useDrawingTools(
     setSelectedId(null)
   }, [symbol, selectedId, drawings])
 
-  // Feed the primitive the committed drawings + selection. Re-runs after a chart
-  // rebuild (fresh primitive) via `rebuildToken`.
+  // Feed the primitive the committed drawings + selection.
   useEffect(() => {
     primitiveRef.current?.setDrawings(drawings)
-  }, [primitiveRef, drawings, rebuildToken])
+  }, [primitiveRef, drawings])
   useEffect(() => {
     primitiveRef.current?.setSelectedId(selectedId)
-  }, [primitiveRef, selectedId, rebuildToken])
+  }, [primitiveRef, selectedId])
 
   // Own pan for the drawing layer: suppressed while a tool is armed (a click
   // places an anchor instead of scrolling) and restored to the range-select
@@ -208,7 +204,7 @@ export function useDrawingTools(
     if (!chart) return
     const interactive = activeTool === null && !selectRangeMode
     chart.applyOptions({ handleScroll: interactive, handleScale: interactive })
-  }, [chartRef, activeTool, selectRangeMode, rebuildToken])
+  }, [chartRef, activeTool, selectRangeMode])
 
   // The pointer machine. Re-registers when the values it reads change so its
   // handlers close over current state (the `useChartGestures` pattern).
@@ -394,7 +390,6 @@ export function useDrawingTools(
     selectedId,
     selectRangeMode,
     snapPixel,
-    rebuildToken,
   ])
 
   return {

@@ -11,25 +11,15 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { ApiError, api } from '../api/client'
-import { ChartStyleControls } from '../components/ChartStyleControls'
-import { useLocalePref } from '../hooks/useLocalePref'
 import { useThemePref } from '../hooks/useThemePref'
-import { t, type Locale } from '../lib/i18n'
 import type { ThemePref } from '../lib/theme'
 import type { McpSecretRecord } from '../types/sidecar/mcp-secret-record'
 import styles from './SettingsView.module.css'
 
-const THEME_OPTIONS: ReadonlyArray<{ value: ThemePref; labelKey: string }> = [
-  { value: 'light', labelKey: 'settings.appearance.theme.light' },
-  { value: 'dark', labelKey: 'settings.appearance.theme.dark' },
-  { value: 'system', labelKey: 'settings.appearance.theme.system' },
-]
-
-// Language options are endonyms — a language is conventionally named in its own
-// script regardless of the active locale — so they are not routed through t().
-const LOCALE_OPTIONS: ReadonlyArray<{ value: Locale; label: string }> = [
-  { value: 'en', label: 'English' },
-  { value: 'ru', label: 'Русский' },
+const THEME_OPTIONS: ReadonlyArray<{ value: ThemePref; label: string }> = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
 ]
 
 interface State {
@@ -59,7 +49,6 @@ const COPY_FEEDBACK_MS = 1500
 export function SettingsView(): JSX.Element {
   const [state, setState] = useState<State>(INITIAL_STATE)
   const [themePref, setThemePref] = useThemePref()
-  const [localePref, setLocalePref] = useLocalePref()
 
   useEffect(() => {
     let alive = true
@@ -151,16 +140,15 @@ export function SettingsView(): JSX.Element {
     <div className={styles.root}>
       <section className={styles.block} aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" className={styles.heading}>
-          {t('settings.appearance.heading')}
+          Appearance
         </h2>
         <p className={styles.lede}>
-          {t('settings.appearance.lede.pre')}
-          <strong>{t('settings.appearance.lede.system')}</strong>
-          {t('settings.appearance.lede.post')}
+          Choose how the app looks. <strong>System</strong> follows your operating system&apos;s
+          light/dark setting; Light and Dark pin it regardless of the OS.
         </p>
         <div className={styles.field}>
           <span className={styles.fieldLabel} id="theme-label">
-            {t('settings.appearance.theme.label')}
+            Theme
           </span>
           <div className={styles.segmented} role="radiogroup" aria-labelledby="theme-label">
             {THEME_OPTIONS.map((opt) => (
@@ -178,31 +166,6 @@ export function SettingsView(): JSX.Element {
                   checked={themePref === opt.value}
                   onChange={() => setThemePref(opt.value)}
                 />
-                {t(opt.labelKey)}
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className={styles.field}>
-          <span className={styles.fieldLabel} id="language-label">
-            {t('settings.appearance.language.label')}
-          </span>
-          <div className={styles.segmented} role="radiogroup" aria-labelledby="language-label">
-            {LOCALE_OPTIONS.map((opt) => (
-              <label
-                key={opt.value}
-                className={styles.segment}
-                data-active={localePref === opt.value}
-                data-testid={`language-option-${opt.value}`}
-              >
-                <input
-                  type="radio"
-                  name="language-pref"
-                  className={styles.segmentInput}
-                  value={opt.value}
-                  checked={localePref === opt.value}
-                  onChange={() => setLocalePref(opt.value)}
-                />
                 {opt.label}
               </label>
             ))}
@@ -210,27 +173,18 @@ export function SettingsView(): JSX.Element {
         </div>
       </section>
 
-      <section className={styles.block} aria-labelledby="chart-style-heading">
-        <h2 id="chart-style-heading" className={styles.heading}>
-          {t('settings.chartStyle.heading')}
-        </h2>
-        <p className={styles.lede}>
-          {t('settings.chartStyle.lede.pre')}
-          <strong>{t('settings.chartStyle.lede.perTheme')}</strong>
-          {t('settings.chartStyle.lede.post')}
-        </p>
-        <ChartStyleControls />
-      </section>
-
       <section className={styles.block} aria-labelledby="settings-heading">
         <h2 id="settings-heading" className={styles.heading}>
-          {t('settings.mcp.heading')}
+          MCP access
         </h2>
-        <p className={styles.lede}>{t('settings.mcp.lede')}</p>
+        <p className={styles.lede}>
+          Claude Desktop and other MCP clients connect to the sidecar at the URL below using the
+          bearer token. The token is long-lived and survives app restarts.
+        </p>
 
         <div className={styles.field}>
           <label className={styles.fieldLabel} htmlFor="mcp-endpoint-url">
-            {t('settings.mcp.endpointUrl.label')}
+            Endpoint URL
           </label>
           <input
             id="mcp-endpoint-url"
@@ -244,11 +198,11 @@ export function SettingsView(): JSX.Element {
 
         <div className={styles.field}>
           <span className={styles.fieldLabel} id="mcp-secret-label">
-            {t('settings.mcp.bearerToken.label')}
+            Bearer token
           </span>
           {isLoading && (
             <div className={styles.loading} role="status">
-              {t('settings.mcp.loading')}
+              Loading…
             </div>
           )}
           {!isLoading && state.error != null && state.record == null && (
@@ -284,7 +238,7 @@ export function SettingsView(): JSX.Element {
                     onClick={handleHide}
                     data-testid="mcp-secret-hide"
                   >
-                    {t('settings.mcp.hide')}
+                    Hide
                   </button>
                 ) : (
                   <button
@@ -293,7 +247,7 @@ export function SettingsView(): JSX.Element {
                     onClick={handleReveal}
                     data-testid="mcp-secret-reveal"
                   >
-                    {t('settings.mcp.reveal')}
+                    Reveal
                   </button>
                 )}
                 <button
@@ -303,7 +257,7 @@ export function SettingsView(): JSX.Element {
                   disabled={!state.revealed}
                   data-testid="mcp-secret-copy"
                 >
-                  {state.copiedAt != null ? t('settings.mcp.copied') : t('settings.mcp.copy')}
+                  {state.copiedAt != null ? 'Copied!' : 'Copy'}
                 </button>
                 <button
                   type="button"
@@ -312,13 +266,16 @@ export function SettingsView(): JSX.Element {
                   disabled={state.rotatingAt != null}
                   data-testid="mcp-secret-rotate"
                 >
-                  {state.rotatingAt != null ? t('settings.mcp.rotating') : t('settings.mcp.rotate')}
+                  {state.rotatingAt != null ? 'Rotating…' : 'Rotate'}
                 </button>
               </div>
             </div>
           )}
           {state.record != null && (
-            <p className={styles.warning}>{t('settings.mcp.rotateWarning')}</p>
+            <p className={styles.warning}>
+              Rotating generates a new token and invalidates the existing one immediately. Any
+              active MCP clients will need to be reconfigured with the new token.
+            </p>
           )}
           {state.error != null && state.record != null && (
             <p className={styles.errorInline} role="alert">
@@ -328,8 +285,11 @@ export function SettingsView(): JSX.Element {
         </div>
 
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>{t('settings.mcp.lifecycle.label')}</span>
-          <p className={styles.lede}>{t('settings.mcp.lifecycle.lede')}</p>
+          <span className={styles.fieldLabel}>Sidecar lifecycle</span>
+          <p className={styles.lede}>
+            The sidecar runs as a standalone process — closing this window does not stop it. MCP
+            clients can keep talking to it. Click below to stop it explicitly.
+          </p>
           <div className={styles.controls}>
             <button
               type="button"
@@ -339,23 +299,24 @@ export function SettingsView(): JSX.Element {
               data-testid="sidecar-stop"
             >
               {state.stoppingAt != null
-                ? t('settings.mcp.stopping')
+                ? 'Stopping…'
                 : state.stopRequested
-                  ? t('settings.mcp.stopRequested')
-                  : t('settings.mcp.stopSidecar')}
+                  ? 'Stop requested'
+                  : 'Stop sidecar'}
             </button>
           </div>
           {state.stopRequested && (
-            <p className={styles.warning}>{t('settings.mcp.shutdownRequested')}</p>
+            <p className={styles.warning}>
+              Sidecar shutdown requested. The viewer will lose its sidecar connection.
+            </p>
           )}
         </div>
 
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>{t('settings.mcp.snippet.label')}</span>
+          <span className={styles.fieldLabel}>Claude Desktop snippet</span>
           <p className={styles.lede}>
-            {t('settings.mcp.snippet.pre')}
-            <code>{t('settings.mcp.configFilename')}</code>
-            {t('settings.mcp.snippet.post')}
+            Paste this into <code>claude_desktop_config.json</code>. Reveal the token first so the
+            snippet contains the real value.
           </p>
           <pre className={styles.snippet} data-testid="mcp-config-snippet">
             {snippet}

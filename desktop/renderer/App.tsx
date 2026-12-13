@@ -1,12 +1,11 @@
 /**
- * Three views: OHLCV chart (default), Alerts, Settings (Plan 0118 cut the
- * rest). Plain top-bar tabs, no grouped menu.
+ * Four views: Chart (default), Positions, Alerts, Settings, as plain top-bar tabs.
  *
- * Plan 0007 phase 4 lifts the chart-context state (symbol/timeframe/range/
- * overlays) out of OhlcvView so the SSE event handlers can mutate it without
- * remounting the chart. The reducer + handlers live in
- * `renderer/handlers/chartHandlers.ts`; `useEventStream` is mounted at this
- * top level so the subscription survives view switches.
+ * The chart context (symbol/timeframe/range/overlays) lives here, not in
+ * OhlcvView, so SSE event handlers can mutate it without remounting the chart and
+ * the Positions view can point the chart at a symbol. The reducer lives in
+ * `handlers/chartHandlers.ts`; `useEventStream` is mounted at this level so the
+ * subscription survives view switches.
  */
 import { useEffect, useReducer, useState } from 'react'
 
@@ -14,22 +13,22 @@ import { notifyAlert } from './handlers/alertBus'
 import { notifyBackfill } from './handlers/backfillBus'
 import { chartReducer, initialChartState, DEFAULT_LOOKBACK_DAYS } from './handlers/chartHandlers'
 import { useEventStream } from './hooks/useEventStream'
-import { useLocale } from './hooks/useLocalePref'
 import styles from './App.module.css'
 import { AlertToaster } from './components/AlertToaster'
 import { ThemeToggle } from './components/ThemeToggle'
-import { t } from './lib/i18n'
 import type { Timeframe } from './lib/timeframes'
 import { AlertsView } from './views/AlertsView'
 import { OhlcvView } from './views/OhlcvView'
+import { PositionsView } from './views/PositionsView'
 import { SettingsView } from './views/SettingsView'
 
-type View = 'chart' | 'alerts' | 'settings'
+type View = 'chart' | 'positions' | 'alerts' | 'settings'
 
-const NAV_TABS: ReadonlyArray<{ view: View; labelKey: string; testid: string }> = [
-  { view: 'chart', labelKey: 'app.nav.chart', testid: 'nav-chart' },
-  { view: 'alerts', labelKey: 'app.nav.alerts', testid: 'nav-alerts' },
-  { view: 'settings', labelKey: 'app.nav.settings', testid: 'nav-settings' },
+const NAV_TABS: ReadonlyArray<{ view: View; label: string }> = [
+  { view: 'chart', label: 'Chart' },
+  { view: 'positions', label: 'Positions' },
+  { view: 'alerts', label: 'Alerts' },
+  { view: 'settings', label: 'Settings' },
 ]
 
 /**
@@ -53,9 +52,6 @@ declare global {
 }
 
 export function App(): JSX.Element {
-  // Subscribe to the locale at the root so any `setLocale` re-renders the whole
-  // tree and every `t()`-keyed surface flips on the spot (Plan 0069 phase 3).
-  const locale = useLocale()
   const [view, setView] = useState<View>('chart')
   const [chartState, dispatch] = useReducer(chartReducer, undefined, () =>
     initialChartState(new Date().toISOString()),
@@ -102,10 +98,10 @@ export function App(): JSX.Element {
     })
 
   return (
-    <main className="appShell" lang={locale}>
+    <main className="appShell" lang="en">
       <header className="appHeader">
         <h1>market-analyser</h1>
-        <nav className={styles.nav} aria-label={t('app.nav.primaryLabel')}>
+        <nav className={styles.nav} aria-label="Primary">
           {NAV_TABS.map((tab) => (
             <button
               key={tab.view}
@@ -113,9 +109,9 @@ export function App(): JSX.Element {
               className={styles.tab}
               aria-current={view === tab.view ? 'page' : undefined}
               onClick={() => setView(tab.view)}
-              data-testid={tab.testid}
+              data-testid={`nav-${tab.view}`}
             >
-              {t(tab.labelKey)}
+              {tab.label}
             </button>
           ))}
         </nav>
@@ -134,6 +130,15 @@ export function App(): JSX.Element {
           onSymbolChange={onSymbolChange}
           onTimeframeChange={onTimeframeChange}
           onRefresh={onRefresh}
+        />
+      )}
+      {view === 'positions' && (
+        <PositionsView
+          onSelectSymbol={onSymbolChange}
+          onShowChart={(symbol) => {
+            onSymbolChange(symbol)
+            setView('chart')
+          }}
         />
       )}
       {view === 'alerts' && <AlertsView />}

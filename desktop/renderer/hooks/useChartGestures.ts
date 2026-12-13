@@ -87,7 +87,7 @@ function timeToIso(time: Time): string | null {
  * click that lands near but not precisely on a data point still resolves. */
 function resolveOhlc(
   param: MouseEventParams,
-  series: ISeriesApi<'Candlestick' | 'Bar' | 'Line' | 'Area'>,
+  series: ISeriesApi<'Candlestick'>,
   bars: Bar[],
 ): { open: number; high: number; low: number; close: number } | null {
   const cd = param.seriesData.get(series) as CandlestickData | undefined
@@ -105,7 +105,7 @@ export function useChartGestures(
   chartRef: RefObject<IChartApi | null>,
   // The main series is any of the four render types (Plan 0068 phase 4); a click
   // still resolves OHLC (from `seriesData` for candles/bars, else the `bars` prop).
-  seriesRef: RefObject<ISeriesApi<'Candlestick' | 'Bar' | 'Line' | 'Area'> | null>,
+  seriesRef: RefObject<ISeriesApi<'Candlestick'> | null>,
   { symbol, timeframe, bars, suspended = false }: UseChartGesturesParams,
 ): UseChartGesturesResult {
   const [selectRangeMode, setSelectRangeMode] = useState(false)

@@ -82,7 +82,7 @@ export interface UseDrawingHitTestResult {
 
 export function useDrawingHitTest(
   chartRef: RefObject<IChartApi | null>,
-  seriesRef: RefObject<ISeriesApi<'Candlestick' | 'Bar' | 'Line' | 'Area'> | null>,
+  seriesRef: RefObject<ISeriesApi<'Candlestick'> | null>,
   bars: ReadonlyArray<Bar>,
 ): UseDrawingHitTestResult {
   const snapPixel = useCallback(

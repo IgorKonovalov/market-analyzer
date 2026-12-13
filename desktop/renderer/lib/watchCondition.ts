@@ -10,7 +10,6 @@
  * The summary is a condition FACT string (ADR-0029); the free-text `note` is
  * user/agent context and must never be interpolated here.
  */
-import { t } from './i18n'
 
 const OPERATOR_GLYPHS: Record<string, string> = {
   '<': '<',
@@ -36,10 +35,8 @@ export function formatWatchCondition(kind: string, params: Record<string, unknow
   if (kind === 'pattern') {
     const pattern = asString(params.pattern)
     if (pattern !== null) {
-      // Reuse the chart glossary's localized pattern names; an unknown pattern
-      // (t() returns the key itself) falls back to the raw slug.
-      const label = t(`enum.pattern.${pattern}`)
-      return label === `enum.pattern.${pattern}` ? pattern : label
+      // `bullish_engulfing` → `bullish engulfing`.
+      return pattern.replaceAll('_', ' ')
     }
   }
   return kind

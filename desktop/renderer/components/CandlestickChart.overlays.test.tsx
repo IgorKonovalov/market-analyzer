@@ -1,9 +1,9 @@
 /**
  * Plan 0007 phase 4.5 done-when: the `overlays` prop on the chart drives
- * the renderer's `__test_chart_render__` hook. Two cases per the plan:
- *   - Supported kind (ema): one entry per overlay with its period reflected.
- *   - Unsupported kind (rsi): no entry, `console.warn` fired, `seriesCount`
- *     reflects the candlestick only.
+ * the renderer's `__test_chart_render__` hook:
+ *   - Supported kind (ema/sma): one line per overlay with its period reflected,
+ *     on top of the defaults (candles, volume, the SMA 50/200 pair, the RSI pane).
+ *   - A kind the chart does not draw: no entry, `console.warn` fired.
  *
  * jsdom has no canvas; we mock `lightweight-charts` so the component never
  * touches a real `IChartApi`. The hook is populated from the component's
@@ -20,13 +20,10 @@
 import { render } from '@testing-library/react'
 
 import { CandlestickChart } from './CandlestickChart'
-import { OVERLAY_REGISTRY } from '../lib/overlays'
 import type { Bar } from '../types/sidecar/bar'
 import type { OverlayKind } from '../types/events'
 
-// A kind with no registry entry — the "unsupported" (log-and-skip) probe. rsi/macd
-// became real oscillator panes in Plan 0091 phase 9, so a cast synthetic kind now
-// stands in for the MVP-unsupported placeholder they used to be.
+// A kind the chart does not draw — the log-and-skip probe.
 const UNSUPPORTED = 'unsupported_test_kind' as OverlayKind
 
 // ---------- lightweight-charts mock --------------------------------------- //
@@ -67,13 +64,6 @@ let createdLineSeries: FakeLineSeries[] = []
 let createdHistogramSeries: FakeHistogramSeries[] = []
 let removedLineSeries: FakeLineSeries[] = []
 let fakeChart: FakeChart
-
-// The agent OVERLAY line series are the ones added without a `priceScaleId` (they
-// ride the default price scale). The always-on Plan 0027 volume/VWAP/OBV lines
-// all pin an explicit `priceScaleId`, so this isolates overlays from them.
-function overlayLineSeries(): FakeLineSeries[] {
-  return createdLineSeries.filter((s) => s._opts.priceScaleId === undefined)
-}
 
 jest.mock('lightweight-charts', () => ({
   ...jest.requireActual('../tests/chartMockShared').seriesDefs,
@@ -127,18 +117,22 @@ function buildFakeChart(): FakeChart {
   }
 }
 
-// The always-on Plan 0027 volume series the chart draws regardless of overlays:
-// candlestick + volume histogram + volume MA + VWAP + OBV.
-const BASE_KINDS: ReadonlyArray<{ kind: string; period?: number | null }> = [
-  { kind: 'candlestick' },
-  { kind: 'volume' },
-  { kind: 'volume_ma' },
-  { kind: 'vwap' },
-  { kind: 'obv' },
-]
-const BASE_COUNT = BASE_KINDS.length
+// The defaults drawn with no agent overlays: candles, volume, the SMA 50/200 pair
+// and the RSI pane. Agent MA lines join after the pair, before the oscillators.
+function kinds(...lines: Array<{ kind: string; period: number }>) {
+  return [
+    { kind: 'candlestick' },
+    { kind: 'volume' },
+    { kind: 'sma', period: 50 },
+    { kind: 'sma', period: 200 },
+    ...lines,
+    { kind: 'rsi' },
+  ]
+}
+const BASE_COUNT = kinds().length
 
 beforeEach(() => {
+  window.localStorage.clear()
   createdLineSeries = []
   createdHistogramSeries = []
   removedLineSeries = []
@@ -171,15 +165,15 @@ const FIXTURE_BARS: Bar[] = Array.from({ length: 30 }, (_, i) => {
 // ---------- specs --------------------------------------------------------- //
 
 describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
-  it('renders the always-on volume block and no overlay line series when no overlays are passed', () => {
+  it('renders the defaults and no agent line series when no overlays are passed', () => {
     render(<CandlestickChart bars={FIXTURE_BARS} />)
     const hook = window.__test_chart_render__
     expect(hook).toBeDefined()
     expect(hook!.seriesCount).toBe(BASE_COUNT)
-    expect(hook!.seriesKinds).toEqual(BASE_KINDS)
-    // The volume histogram is drawn; no agent OVERLAY line series exist yet.
+    expect(hook!.seriesKinds).toEqual(kinds())
+    // The volume histogram; three lines: the MA pair and the RSI pane.
     expect(createdHistogramSeries).toHaveLength(1)
-    expect(overlayLineSeries()).toHaveLength(0)
+    expect(createdLineSeries).toHaveLength(3)
   })
 
   it('renders one EMA line series per supported overlay with the period reflected in the hook', () => {
@@ -187,10 +181,9 @@ describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
     const hook = window.__test_chart_render__
     expect(hook).toBeDefined()
     expect(hook!.seriesCount).toBe(BASE_COUNT + 1)
-    expect(hook!.seriesKinds).toEqual([...BASE_KINDS, { kind: 'ema', period: 20 }])
-    const overlays = overlayLineSeries()
-    expect(overlays).toHaveLength(1)
-    expect(overlays[0].setData).toHaveBeenCalled()
+    expect(hook!.seriesKinds).toEqual(kinds({ kind: 'ema', period: 20 }))
+    expect(createdLineSeries).toHaveLength(4)
+    for (const line of createdLineSeries) expect(line.setData).toHaveBeenCalled()
   })
 
   it('renders two EMA series when the overlays prop contains two different periods', () => {
@@ -209,26 +202,6 @@ describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
     expect(hook!.seriesCount).toBe(BASE_COUNT + 2) // base + ema20 + ema50
   })
 
-  it('renders a supertrend overlay as TWO masked line series and fires no "unsupported" warning (Plan 0049)', () => {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
-      render(
-        <CandlestickChart
-          bars={FIXTURE_BARS}
-          overlays={[{ kind: 'supertrend', period: 10, multiplier: 3 }]}
-        />,
-      )
-      // Two overlay line series (the up/lower-band + down/upper-band masks), not
-      // the generic single series.
-      expect(overlayLineSeries()).toHaveLength(2)
-      for (const s of overlayLineSeries()) expect(s.setData).toHaveBeenCalled()
-      // supertrend is a supported kind — it must NOT log-and-skip.
-      expect(warnSpy).not.toHaveBeenCalled()
-    } finally {
-      warnSpy.mockRestore()
-    }
-  })
-
   it('logs a warning and renders no overlay series when the overlay kind is unregistered', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
@@ -236,8 +209,7 @@ describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
       const hook = window.__test_chart_render__
       expect(hook).toBeDefined()
       expect(hook!.seriesCount).toBe(BASE_COUNT) // base volume block only
-      expect(hook!.seriesKinds).toEqual(BASE_KINDS)
-      expect(overlayLineSeries()).toHaveLength(0)
+      expect(hook!.seriesKinds).toEqual(kinds())
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(UNSUPPORTED))
     } finally {
       warnSpy.mockRestore()
@@ -259,11 +231,8 @@ describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
       )
       const hook = window.__test_chart_render__
       expect(hook).toBeDefined()
-      expect(hook!.seriesKinds).toEqual([
-        ...BASE_KINDS,
-        { kind: 'ema', period: 20 },
-        { kind: 'sma', period: 50 },
-      ])
+      // sma 50 is already drawn by the default pair, so only the ema joins.
+      expect(hook!.seriesKinds).toEqual(kinds({ kind: 'ema', period: 20 }))
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(UNSUPPORTED))
     } finally {
       warnSpy.mockRestore()
@@ -275,30 +244,12 @@ describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
       <CandlestickChart bars={FIXTURE_BARS} overlays={[{ kind: 'ema', period: 20 }]} />,
     )
     expect(window.__test_chart_render__!.seriesCount).toBe(BASE_COUNT + 1)
-    const overlaySeries = overlayLineSeries()[0]
+    // Created after the pair (sma 50, sma 200), before the RSI pane.
+    const overlaySeries = createdLineSeries[2]
 
     rerender(<CandlestickChart bars={FIXTURE_BARS} overlays={[]} />)
     expect(window.__test_chart_render__!.seriesCount).toBe(BASE_COUNT)
     expect(fakeChart.removeSeries).toHaveBeenCalledTimes(1)
     expect(removedLineSeries[0]).toBe(overlaySeries)
-  })
-
-  it('reconciles a newly-registered overlay kind — registry entry is the only seam (Plan 0029)', () => {
-    // A synthetic kind is unsupported (logged-and-skipped in the prior test).
-    // Adding a single OVERLAY_REGISTRY entry — no other component edit — must make
-    // it render as a price-pane line: this is the four-spots-to-one collapse the
-    // plan delivers. (A real indicator kind can no longer play this role — they're
-    // all registered now.)
-    try {
-      OVERLAY_REGISTRY[UNSUPPORTED] = { color: '#abcdef', compute: () => [] }
-      render(
-        <CandlestickChart bars={FIXTURE_BARS} overlays={[{ kind: UNSUPPORTED, period: 14 }]} />,
-      )
-      const hook = window.__test_chart_render__
-      expect(hook!.seriesKinds).toEqual([...BASE_KINDS, { kind: UNSUPPORTED, period: 14 }])
-      expect(overlayLineSeries()).toHaveLength(1)
-    } finally {
-      delete OVERLAY_REGISTRY[UNSUPPORTED]
-    }
   })
 })

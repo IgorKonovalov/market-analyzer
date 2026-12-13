@@ -3,9 +3,9 @@
  *
  * Drives the REAL component with a mocked `lightweight-charts` exposing a STABLE
  * `fitContent` spy, so we can assert: `fitContent` fires once on initial load and
- * again on a genuine data change (a new `bars` array), but NOT when a legend
- * checkbox toggles an overlay — while the overlay series is still removed/re-added
- * across the toggle.
+ * again on a genuine data change (a new `bars` array), but NOT when the toolbar
+ * toggles the MA pair — while those series are still removed/re-added across the
+ * toggle.
  */
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -111,20 +111,21 @@ it('fits the view once on initial load', () => {
   expect(mockFitContent).toHaveBeenCalledTimes(1)
 })
 
-it('does NOT refit when a legend toggle hides/shows an overlay, but still removes/re-adds it', () => {
+it('does NOT refit when the toolbar hides/shows the MA pair, but still removes/re-adds it', () => {
+  window.localStorage.clear()
   render(<CandlestickChart bars={BARS} overlays={OVERLAYS} />)
   expect(mockFitContent).toHaveBeenCalledTimes(1)
-  const ema = overlayLines()[0]
+  const sma50 = overlayLines()[0]
 
-  // Hide the overlay via its legend checkbox.
-  fireEvent.click(screen.getByTestId('legend-toggle:overlay:ema:20'))
-  expect(mockRemoved).toContain(ema) // series removed…
+  // Hide the pair from the toolbar.
+  fireEvent.click(screen.getByTestId('layer-toggle-ma'))
+  expect(mockRemoved).toContain(sma50) // series removed…
   expect(mockFitContent).toHaveBeenCalledTimes(1) // …but the view was NOT refit
 
   // Show it again.
   const beforeReadd = overlayLines().length
-  fireEvent.click(screen.getByTestId('legend-toggle:overlay:ema:20'))
-  expect(overlayLines().length).toBe(beforeReadd + 1) // re-added…
+  fireEvent.click(screen.getByTestId('layer-toggle-ma'))
+  expect(overlayLines().length).toBe(beforeReadd + 2) // re-added…
   expect(mockFitContent).toHaveBeenCalledTimes(1) // …still no refit
 })
 

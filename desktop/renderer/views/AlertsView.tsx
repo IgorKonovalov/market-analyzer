@@ -23,7 +23,6 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { subscribeAlerts } from '../handlers/alertBus'
 import { formatDateTime } from '../lib/format'
-import { t } from '../lib/i18n'
 import { formatWatchCondition } from '../lib/watchCondition'
 import type { AlertOut } from '../types/sidecar/alert-out'
 import type { WatchOut } from '../types/sidecar/watch-out'
@@ -179,7 +178,7 @@ export function AlertsView(): JSX.Element {
 
   const onDelete = (watch: WatchOut): void => {
     const confirmed = window.confirm(
-      t('alerts.deleteConfirm', { id: watch.id, symbol: watch.symbol, timeframe: watch.timeframe }),
+      `Delete watch ${watch.id} (${watch.symbol} ${watch.timeframe}) and its alert history?`,
     )
     if (!confirmed) return
     setActionError(null)
@@ -209,10 +208,10 @@ export function AlertsView(): JSX.Element {
   const watches = watchesState.status === 'ready' ? watchesState.watches : []
 
   return (
-    <section className={styles.view} aria-label={t('alerts.alerts')}>
+    <section className={styles.view} aria-label="Alerts">
       <div className={styles.columns}>
-        <section className={styles.panel} aria-label={t('alerts.watches')}>
-          <h2 className={styles.panelTitle}>{t('alerts.watches')}</h2>
+        <section className={styles.panel} aria-label="Watches">
+          <h2 className={styles.panelTitle}>Watches</h2>
           <WatchesPanel
             state={watchesState}
             noteEdit={noteEdit}
@@ -227,12 +226,14 @@ export function AlertsView(): JSX.Element {
             </p>
           )}
         </section>
-        <section className={styles.panel} aria-label={t('alerts.alertHistory')}>
-          <h2 className={styles.panelTitle}>{t('alerts.alertHistory')}</h2>
+        <section className={styles.panel} aria-label="Alert history">
+          <h2 className={styles.panelTitle}>Alert history</h2>
           <HistoryPanel state={historyState} liveRows={liveRows} watches={watches} />
         </section>
       </div>
-      <p className={styles.disclaimer}>{t('alerts.disclaimer')}</p>
+      <p className={styles.disclaimer}>
+        Alerts report conditions the agent was asked to watch — facts, not advice.
+      </p>
     </section>
   )
 }
@@ -257,21 +258,21 @@ function WatchesPanel({
   if (state.status === 'loading') {
     return (
       <p className={styles.muted} role="status" data-testid="watches-loading">
-        {t('alerts.loadingWatches')}
+        Loading watches…
       </p>
     )
   }
   if (state.status === 'error') {
     return (
       <p className={styles.error} role="alert" data-testid="watches-error">
-        {t('alerts.watchesError')} {state.message}
+        Failed to load watches: {state.message}
       </p>
     )
   }
   if (state.watches.length === 0) {
     return (
       <p className={styles.muted} data-testid="watches-empty">
-        {t('alerts.noWatches')}
+        No watches yet — ask the agent to create one.
       </p>
     )
   }
@@ -285,13 +286,7 @@ function WatchesPanel({
                 type="checkbox"
                 checked={watch.enabled}
                 onChange={(e) => onToggle(watch, e.target.checked)}
-                aria-label={t('alerts.watchRowLabel', {
-                  id: watch.id,
-                  symbol: watch.symbol,
-                  timeframe: watch.timeframe,
-                  kind: watch.kind,
-                  state: watch.enabled ? t('alerts.enabled') : t('alerts.disabled'),
-                })}
+                aria-label={`Watch ${watch.id}: ${watch.symbol} ${watch.timeframe} ${watch.kind} — ${watch.enabled ? 'enabled' : 'disabled'}`}
               />
               <span className={styles.watchSymbol}>{watch.symbol}</span>
               <span className={styles.watchMeta}>
@@ -299,13 +294,13 @@ function WatchesPanel({
               </span>
             </label>
             <span className={watch.enabled ? styles.enabled : styles.disabled}>
-              {watch.enabled ? t('alerts.enabled') : t('alerts.disabled')}
+              {watch.enabled ? 'enabled' : 'disabled'}
             </span>
             <button
               type="button"
               className={styles.iconButton}
               onClick={() => onDelete(watch)}
-              aria-label={t('alerts.deleteWatch', { id: watch.id })}
+              aria-label={`Delete watch ${watch.id}`}
               data-testid={`watch-delete-${watch.id}`}
             >
               ✕
@@ -315,7 +310,7 @@ function WatchesPanel({
             {formatWatchCondition(watch.kind, watch.params)}
           </span>
           <span className={styles.watchCreated} data-testid={`watch-created-${watch.id}`}>
-            {t('alerts.createdAt', { when: formatDateTime(watch.created_at) })}
+            {`created ${formatDateTime(watch.created_at)} UTC`}
           </span>
           <WatchNote
             watch={watch}
@@ -351,7 +346,7 @@ function WatchNote({ watch, edit, onEditChange, onSave }: WatchNoteProps): JSX.E
           type="button"
           className={styles.iconButton}
           onClick={() => onEditChange({ watchId: watch.id, draft: watch.note ?? '' })}
-          aria-label={t('alerts.editNote', { id: watch.id })}
+          aria-label={`Edit note for watch ${watch.id}`}
           data-testid={`watch-note-edit-${watch.id}`}
         >
           ✎
@@ -367,7 +362,7 @@ function WatchNote({ watch, edit, onEditChange, onSave }: WatchNoteProps): JSX.E
         value={edit.draft}
         maxLength={NOTE_MAX_LENGTH}
         onChange={(e) => onEditChange({ watchId: watch.id, draft: e.target.value })}
-        aria-label={t('alerts.noteInputLabel', { id: watch.id })}
+        aria-label={`Note for watch ${watch.id}`}
         data-testid={`watch-note-input-${watch.id}`}
       />
       <button
@@ -376,10 +371,10 @@ function WatchNote({ watch, edit, onEditChange, onSave }: WatchNoteProps): JSX.E
         onClick={() => onSave(watch, edit.draft)}
         data-testid={`watch-note-save-${watch.id}`}
       >
-        {t('alerts.saveNote')}
+        Save
       </button>
       <button type="button" className={styles.noteButton} onClick={() => onEditChange(null)}>
-        {t('alerts.cancelNote')}
+        Cancel
       </button>
     </span>
   )
@@ -398,14 +393,14 @@ function HistoryPanel({ state, liveRows, watches }: HistoryPanelProps): JSX.Elem
   if (state.status === 'loading') {
     return (
       <p className={styles.muted} role="status" data-testid="alerts-loading">
-        {t('alerts.loadingHistory')}
+        Loading alert history…
       </p>
     )
   }
   if (state.status === 'error') {
     return (
       <p className={styles.error} role="alert" data-testid="alerts-error">
-        {t('alerts.historyError')} {state.message}
+        Failed to load alert history: {state.message}
       </p>
     )
   }
@@ -416,7 +411,7 @@ function HistoryPanel({ state, liveRows, watches }: HistoryPanelProps): JSX.Elem
   if (rows.length === 0) {
     return (
       <p className={styles.muted} data-testid="alerts-empty">
-        {t('alerts.nothingFired')}
+        Nothing has fired yet.
       </p>
     )
   }
@@ -433,11 +428,11 @@ function HistoryPanel({ state, liveRows, watches }: HistoryPanelProps): JSX.Elem
             <span className={styles.alertWhen}>{formatDateTime(row.firedAt)} UTC</span>
             <span className={styles.alertWhat}>
               <span className={styles.alertSymbol}>
-                {row.symbol ?? t('alerts.watchFallback', { id: row.watchId })}
+                {row.symbol ?? `watch ${row.watchId}`}
                 {row.timeframe !== null ? ` ${row.timeframe}` : ''}
               </span>
               <span className={styles.alertCondition}>
-                {row.condition ?? t('alerts.noConditionText')}
+                {row.condition ?? '(no condition text)'}
               </span>
               {note !== undefined && <span className={styles.noteText}>{note}</span>}
             </span>
@@ -449,13 +444,12 @@ function HistoryPanel({ state, liveRows, watches }: HistoryPanelProps): JSX.Elem
 }
 
 const KIND_LABELS: Record<string, string> = {
-  indicator_threshold: 'alerts.kind.indicatorThreshold',
-  pattern: 'alerts.kind.pattern',
+  indicator_threshold: 'indicator threshold',
+  pattern: 'pattern',
 }
 
 function kindLabel(kind: string): string {
-  const key = KIND_LABELS[kind]
-  return key !== undefined ? t(key) : kind
+  return KIND_LABELS[kind] ?? kind
 }
 
 function describeError(err: unknown): string {

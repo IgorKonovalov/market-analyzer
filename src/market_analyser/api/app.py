@@ -33,7 +33,7 @@ from starlette.routing import Route
 from market_analyser import __version__
 from market_analyser.alerts.scheduler import WatchScheduler
 from market_analyser.api.mcp_app import create_mcp_components
-from market_analyser.api.mcp_tools.position_risk import TierSources
+from market_analyser.api.mcp_tools.position_risk import BarsMemo, TierSources
 from market_analyser.api.routes.annotations import router as annotations_router
 from market_analyser.api.routes.events import router as events_router
 from market_analyser.api.routes.ohlcv import router as ohlcv_router
@@ -197,6 +197,13 @@ def create_app(
         if isinstance(effective_provider, SupportsBackfill)
         else None
     )
+    # Shared by the `position_risk` tool and the `/positions/{id}/risk` route so both
+    # reuse one tier-table cache and one bar-read memo.
+    position_tier_sources = TierSources(
+        binance=BinanceLeverageBracketsAdapter(_binance_read_credentials(secrets_store)),
+        bybit=BybitRiskLimitsAdapter(),
+    )
+    position_bars_memo = BarsMemo()
     mcp_components = (
         create_mcp_components(
             provider=effective_provider,
@@ -209,10 +216,8 @@ def create_app(
             alerts_repository=alerts_repository,
             positions_repository=positions_repository,
             account_repository=account_repository,
-            tier_sources=TierSources(
-                binance=BinanceLeverageBracketsAdapter(_binance_read_credentials(secrets_store)),
-                bybit=BybitRiskLimitsAdapter(),
-            ),
+            tier_sources=position_tier_sources,
+            position_bars_memo=position_bars_memo,
         )
         if mcp_secret is not None
         else None
@@ -368,6 +373,8 @@ def create_app(
     app.state.alerts_repository = alerts_repository
     app.state.positions_repository = positions_repository
     app.state.account_repository = account_repository
+    app.state.position_tier_sources = position_tier_sources
+    app.state.position_bars_memo = position_bars_memo
 
     @app.middleware("http")
     async def bearer_auth(

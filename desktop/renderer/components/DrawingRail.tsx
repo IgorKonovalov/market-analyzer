@@ -8,7 +8,6 @@
  * Plan 0104 adds the two position boxes and the three range measures.
  */
 import type { DrawingKind, DrawingProvenance } from '../types/events'
-import { t } from '../lib/i18n'
 import styles from './DrawingRail.module.css'
 
 interface DrawingRailProps {
@@ -26,22 +25,22 @@ interface DrawingRailProps {
 interface ToolButton {
   tool: DrawingKind
   glyph: string
-  labelKey: string
+  label: string
 }
 
 const TOOL_BUTTONS: ToolButton[] = [
-  { tool: 'trendline', glyph: '╱', labelKey: 'chart.draw.trendline' },
-  { tool: 'ray', glyph: '⟶', labelKey: 'chart.draw.ray' },
-  { tool: 'hline', glyph: '─', labelKey: 'chart.draw.hline' },
-  { tool: 'vline', glyph: '│', labelKey: 'chart.draw.vline' },
-  { tool: 'rect', glyph: '▭', labelKey: 'chart.draw.rect' },
-  { tool: 'fib', glyph: '≣', labelKey: 'chart.draw.fib' },
+  { tool: 'trendline', glyph: '╱', label: 'Trendline' },
+  { tool: 'ray', glyph: '⟶', label: 'Ray' },
+  { tool: 'hline', glyph: '─', label: 'Horizontal line' },
+  { tool: 'vline', glyph: '│', label: 'Vertical line' },
+  { tool: 'rect', glyph: '▭', label: 'Rectangle / zone' },
+  { tool: 'fib', glyph: '≣', label: 'Fibonacci retracement' },
   // Plan 0104 trading-idea tools: position boxes + range measures.
-  { tool: 'long_position', glyph: '⬆', labelKey: 'chart.draw.long_position' },
-  { tool: 'short_position', glyph: '⬇', labelKey: 'chart.draw.short_position' },
-  { tool: 'date_range', glyph: '↔', labelKey: 'chart.draw.date_range' },
-  { tool: 'price_range', glyph: '↕', labelKey: 'chart.draw.price_range' },
-  { tool: 'date_price_range', glyph: '▦', labelKey: 'chart.draw.date_price_range' },
+  { tool: 'long_position', glyph: '⬆', label: 'Long position' },
+  { tool: 'short_position', glyph: '⬇', label: 'Short position' },
+  { tool: 'date_range', glyph: '↔', label: 'Date range' },
+  { tool: 'price_range', glyph: '↕', label: 'Price range' },
+  { tool: 'date_price_range', glyph: '▦', label: 'Date & price range' },
 ]
 
 export function DrawingRail({
@@ -54,35 +53,35 @@ export function DrawingRail({
 }: DrawingRailProps): JSX.Element {
   // An agent drawing is hide-only; the same button then reads "hide".
   const isAgentSelected = selectedProvenance === 'agent'
-  const deleteLabel = isAgentSelected ? t('chart.draw.hide') : t('chart.draw.delete')
+  const deleteLabel = isAgentSelected ? 'Hide agent drawing' : 'Delete selected drawing'
   return (
     <div
       className={styles.rail}
       role="toolbar"
       aria-orientation="vertical"
-      aria-label={t('chart.draw.railLabel')}
+      aria-label="Drawing tools"
       data-testid="drawing-rail"
     >
       <button
         type="button"
         className={`${styles.toolButton} ${styles.selectButton}`}
         aria-pressed={activeTool === null}
-        aria-label={t('chart.draw.select')}
-        title={t('chart.draw.select')}
+        aria-label="Select / edit"
+        title="Select / edit"
         disabled={disabled}
         data-testid="drawing-tool-select"
         onClick={() => onSelectTool(null)}
       >
         <span aria-hidden="true">⌖</span>
       </button>
-      {TOOL_BUTTONS.map(({ tool, glyph, labelKey }) => (
+      {TOOL_BUTTONS.map(({ tool, glyph, label }) => (
         <button
           key={tool}
           type="button"
           className={styles.toolButton}
           aria-pressed={activeTool === tool}
-          aria-label={t(labelKey)}
-          title={t(labelKey)}
+          aria-label={label}
+          title={label}
           disabled={disabled}
           data-testid={`drawing-tool-${tool}`}
           onClick={() => onSelectTool(tool)}
