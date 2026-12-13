@@ -16,6 +16,8 @@ This plan **prunes in place** (git history and the 85 MB bar cache survive). Wha
 
 ## Problem
 
+**Goal (owner, 2026-12-13, paraphrased):** analysis in the style of one classical-charting curriculum, with all of its available teaching held in a local knowledge base the agent can use; the read visualised on the live chart; the owner's open positions tracked with their risk made explicit. The two hard requirements are a chart that is usable and clean, and the method incorporated faithfully. Everything in this plan either serves that goal or is deleted.
+
 Two complaints from daily use, both structural:
 
 1. **Advice is always grey.** `recommend` fuses one strategy's live vote, the sign of a noisy walk-forward Sharpe and a 1-bar ML direction forecast into a conviction scalar. The inputs disagree most of the time, so the output is "no actionable edge" or a hedged call with no levels the owner can act on. The richest input — the condition snapshot with levels, structure and patterns — never votes, and the owner's actual position (side, entry, leverage) is not an input at all.
