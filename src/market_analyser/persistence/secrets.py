@@ -1,8 +1,7 @@
 """User-supplied third-party API-key storage (ADR-0038, Plan 0032 phase 1).
 
-Every TradFi source shipped to date is keyless; the DeFi program is the first to
-need a long-lived, user-supplied credential (the Zerion API key, later RPC/Graph
-keys). Those keys are a different category from the two secrets the app already
+Every market-data source is keyless; the one user-supplied credential left is the
+read-only Binance pair behind the leverage-bracket fetch. Such keys are a different category from the two secrets the app already
 handles — the per-launch renderer bearer (ADR-0011) and the machine-generated
 MCP secret (ADR-0014) — because they are *user-supplied* and must persist across
 launches. They live in a dedicated `0600` `secrets.json` in the user-data dir
@@ -42,47 +41,31 @@ POSIX_FILE_MODE = 0o600
 SECRETS_FILENAME = "secrets.json"
 ENV_VAR_PREFIX = "MARKET_ANALYSER_"
 
-# The known secret keys. `zerion_api_key` is Plan 0032's consumer; the RPC/Graph
-# keys are reserved for the deep-adapter / pricing plans that reuse this store
-# unchanged (ADR-0034 notes, ADR-0035 §Authenticated-source prerequisite). The
-# `binance_read_*` pair is the Plan 0041 portfolio leg's **read-only** credential
-# (ADR-0042) — a lower-value secret than a trade key, which is why it lives here
-# and not in the Pillar-5 trade keychain (ADR-0044). `alchemy_prices_key` is the
-# Plan 0087 / ADR-0081 keyed historical-price fallback's credential (the DeFi P&L
-# leg DefiLlama cannot price); read-only, injected server-side via the Alchemy
-# Prices `Authorization` header, never the URL path (secret-hygiene note there).
-# `lunarcrush_api_key` is the Plan 0108 / ADR-0103 X-social sentiment source's
-# credential (LunarCrush reference provider); read-only, injected server-side via
-# a Bearer `Authorization` header — absent the key the source is inert and
-# returns honest-empty, so the key is optional by design.
-# `reddit_client_id` / `reddit_client_secret` are the Plan 0111 / ADR-0105 pair
-# for the Reddit sentiment adapter's keyed app-only OAuth path: both present →
-# the adapter obtains a `client_credentials` bearer and searches `oauth.reddit.com`
-# to climb over the keyless-JSON anti-bot wall; either absent → today's keyless
-# path stands unchanged (honest-empty when blocked), so the pair is optional.
-# `fred_api_key` is the Plan 0113 / ADR-0107 event-calendar macro provider's free
-# self-serve credential (St. Louis Fed FRED — CPI/PCE release dates); read-only,
-# injected server-side as a query param (path-only failure logging keeps it out of
-# logs) — absent the key the FRED provider is inert and the macro read is FOMC-only,
-# so the key is optional by design.
-# `finnhub_api_key` is the Plan 0113 / ADR-0107 event-calendar earnings provider's
-# free self-serve credential (Finnhub earnings calendar); read-only, injected
-# server-side via the `X-Finnhub-Token` header (never the URL) — absent the key the
-# earnings category is inert and honest-empty, so the key is optional by design.
+# The known secret keys. The `binance_read_*` pair is a **read-only** credential
+# that gates the signed leverage-bracket fetch behind exact isolated-mode
+# liquidation (Plan 0118); without it the bundled tier table is used, labelled
+# `estimate`. Nothing here is a trade key (ADR-0025 stays untaken).
 SecretKey = Literal[
-    "zerion_api_key",
-    "graph_api_key",
-    "eth_rpc_url",
-    "base_rpc_url",
     "binance_read_api_key",
     "binance_read_api_secret",
-    "alchemy_prices_key",
-    "lunarcrush_api_key",
-    "reddit_client_id",
-    "reddit_client_secret",
-    "fred_api_key",
-    "finnhub_api_key",
 ]
+# Keys retired by Plan 0118 (their adapters were deleted). A `secrets.json`
+# written before the prune may still carry them: they are dropped on read, and so
+# vanish on the next write, instead of failing the strict load and blocking startup.
+RETIRED_SECRET_KEYS: frozenset[str] = frozenset(
+    {
+        "zerion_api_key",
+        "graph_api_key",
+        "eth_rpc_url",
+        "base_rpc_url",
+        "alchemy_prices_key",
+        "lunarcrush_api_key",
+        "reddit_client_id",
+        "reddit_client_secret",
+        "fred_api_key",
+        "finnhub_api_key",
+    }
+)
 KNOWN_SECRET_KEYS: tuple[SecretKey, ...] = get_args(SecretKey)
 SecretStatus = Literal["set", "unset"]
 
@@ -96,18 +79,8 @@ class SecretsFile(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    zerion_api_key: str | None = None
-    graph_api_key: str | None = None
-    eth_rpc_url: str | None = None
-    base_rpc_url: str | None = None
     binance_read_api_key: str | None = None
     binance_read_api_secret: str | None = None
-    alchemy_prices_key: str | None = None
-    lunarcrush_api_key: str | None = None
-    reddit_client_id: str | None = None
-    reddit_client_secret: str | None = None
-    fred_api_key: str | None = None
-    finnhub_api_key: str | None = None
 
 
 class SecretsStore:
@@ -160,6 +133,8 @@ class SecretsStore:
         if not self._path.exists():
             return SecretsFile()
         raw = json.loads(self._path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            raw = {k: v for k, v in raw.items() if k not in RETIRED_SECRET_KEYS}
         return SecretsFile.model_validate(raw)
 
     def _write_file(self, data: SecretsFile) -> None:

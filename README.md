@@ -42,9 +42,8 @@ machine and drawn on screen. **Full tool, route and event catalogue: [`docs/refe
 > [`docs/architecture/plans/`](docs/architecture/plans/) for what's in flight.
 
 > This README is the entrypoint for developers cloning the repo. Design decisions live under
-> [`docs/architecture/`](docs/architecture/) (ADRs, plans, and the living behavioural
-> [`specs/`](docs/architecture/specs/)); the generated API reference lives under
-> [`docs/reference/`](docs/reference/).
+> [`docs/architecture/`](docs/architecture/) (ADRs and plans); the MCP tools describe
+> themselves through the MCP `tools/list` call.
 
 ---
 
@@ -277,25 +276,17 @@ The sidecar takes an optional `--config <path>` (a JSON file); development defau
 
 ### Secrets
 
-**The core app needs no secrets.** Charts, backtests, strategies, TradFi/technical analysis, and forecasting all work with zero keys — the only two tokens involved are internal bearers the app generates and manages itself.
-
-Every key below is **optional** and unlocks **one specific data source**; if it's absent, only that source returns a typed "no key configured" error (or degrades to empty, where the tool composes several sources) and nothing else breaks.
+**The app needs no secrets.** Charts, chart reads, position risk and alerts all work with zero keys; the only two tokens involved are internal bearers the app generates and manages itself.
 
 | Key | Unlocks |
 | --- | --- |
-| `zerion_api_key` | DeFi wallet discovery + transaction history (`scan_wallet`, `compute_wallet_pnl`, `POST /defi/*`). Free Developer tier at <https://zerion.io/api>. |
-| `eth_rpc_url` / `base_rpc_url` | On-chain reads (`eth_call`) for deep Uniswap-v3 LP state and pool-discrepancy scans, on Ethereum / Base. Any JSON-RPC endpoint. |
-| `binance_read_api_key` + `binance_read_api_secret` | Read-only Binance account leg of cross-venue portfolio aggregation. Read scope only — **never a trade key** ([ADR-0044](docs/architecture/adrs/0044-trade-secret-store.md) keeps trade keys in a separate OS keychain). |
-| `alchemy_prices_key` | DeFi P&L historical-price fallback for tokens DefiLlama can't price ([ADR-0081](docs/architecture/adrs/0081-defi-pnl-wallet-total-gap.md)). |
-| `fred_api_key` | The CPI/PCE release-date leg of `event_calendar(category="macro")` ([ADR-0107](docs/architecture/adrs/0107-event-calendar-composed-source.md)). Absent, the macro read degrades to FOMC-only. Free self-serve at <https://fred.stlouisfed.org/docs/api/api_key.html>. |
-| `finnhub_api_key` | The earnings leg of `event_calendar(category="earnings")` ([ADR-0107](docs/architecture/adrs/0107-event-calendar-composed-source.md)). Absent, that one category returns empty and the macro/listings categories still work. Free tier at <https://finnhub.io>. |
-| `reddit_client_id` + `reddit_client_secret` | `sentiment(source="reddit")` via OAuth `client_credentials` against `oauth.reddit.com` ([ADR-0105](docs/architecture/adrs/0105-reddit-keyed-oauth-access-path.md)). The keyless JSON path is IP-blocked from many networks, so this pair is effectively required for the Reddit source. |
-| `lunarcrush_api_key` | `sentiment(source="x")` — X/Twitter social sentiment ([ADR-0103](docs/architecture/adrs/0103-social-x-sentiment-source.md)). **Shipped inert:** LunarCrush's free tier returns `402` on every v4 endpoint, so this source needs a paid plan to return anything. |
-| `graph_api_key` | Reserved — no live consumer yet. |
+| `binance_read_api_key` + `binance_read_api_secret` | Optional, read scope only. Lets the sidecar fetch Binance's signed USDⓈ-M leverage-bracket table so isolated-mode liquidation is exchange-exact; without it a bundled table is used and the figure is labelled `estimate`. **Never a trade key.** |
+
+Keys retired by the 2026-12 prune (`zerion_api_key`, the RPC URLs, `alchemy_prices_key`, the Reddit, LunarCrush, FRED and Finnhub keys) are ignored if an older `secrets.json` still carries them, and dropped on the next write.
 
 **Where a key resolves from** ([ADR-0038](docs/architecture/adrs/0038-third-party-api-key-storage.md), [`persistence/secrets.py`](src/market_analyser/persistence/secrets.py)) — one store, one override, in order:
 
-1. **Env override** `MARKET_ANALYSER_<KEY>` (the key uppercased, e.g. `MARKET_ANALYSER_BASE_RPC_URL`) — wins if non-empty.
+1. **Env override** `MARKET_ANALYSER_<KEY>` (the key uppercased, e.g. `MARKET_ANALYSER_BINANCE_READ_API_KEY`) — wins if non-empty.
 2. **`secrets.json`** — the canonical `0600` file at `<user-data-dir>/secrets.json`, written by the Settings page / `POST /settings/secret`, surviving restarts.
 3. Otherwise **unset** — a typed error, never a silent fallback.
 
@@ -328,9 +319,6 @@ market-analyser/
 │   ├── ui_events/                # viewer gestures (range drags, bar clicks) the agent polls
 │   ├── data/                     # MarketDataProvider Protocol, timeframe/metric registries, adapters/
 │   ├── persistence/              # SQLite engine, Alembic migrations, SecretsStore
-│   ├── apiref/                   # introspects the live sidecar → generates docs/reference/ (ADR-0064)
-│   ├── specs/                    # structural gate for docs/architecture/specs/ (ADR-0106)
-│   ├── cli.py                    # `market-analyser strategies list` etc.
 │   └── config.py                 # AppConfig (paths, defaults)
 │
 ├── desktop/                      # pnpm workspace: Electron + React + TypeScript
@@ -341,8 +329,6 @@ market-analyser/
 │
 ├── tests/                        # pytest tests (mirrors src/ layout)
 ├── docs/architecture/            # ADRs, plans, diagrams, roadmap
-│   └── specs/                    # living per-subsystem behavioural contracts, reconciled at plan close
-├── docs/reference/               # GENERATED API reference (CI-gated; do not hand-edit)
 ├── .claude/skills/               # Project-specific Claude Code skills
 └── pyproject.toml / package.json / pnpm-workspace.yaml
 ```
@@ -361,9 +347,6 @@ uv run pytest -m network      # tests that hit the live network (off by default)
 uv run ruff check src tests   # lint
 uv run ruff format src tests  # format
 uv run mypy                   # strict type-check
-pnpm gen:api-docs             # regenerate docs/reference/ from the live sidecar
-pnpm gen:api-docs:check       # CI check that the committed reference is in sync
-pnpm specs:check              # structural gate on docs/architecture/specs/ (ADR-0106)
 ```
 
 ### Desktop
