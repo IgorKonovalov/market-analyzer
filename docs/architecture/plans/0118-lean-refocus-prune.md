@@ -242,7 +242,7 @@ Commit order keeps the suite green at every step:
 | phase | owner | state | commit |
 |---|---|---|---|
 | 0: Freeze and archive | architect | done (2026-12-13) | 2201058 |
-| 0b: Harness first: lean skills and CLAUDE.md | skill-creator | not started |  |
+| 0b: Harness first: lean skills and CLAUDE.md | skill-creator | done (2026-12-13); deviations: no separate readings log, resume notes go under Notes; the two hooks are byte-identical copies, not ports; `skill-creator` is the `anthropic-skills:skill-creator` plugin plus `llm-skills`, not a project skill | LLM_Skills e36b817; plan row committed with this row |
 | 1: Delete the dead pillars | dev | not started |  |
 | 2: Salvage volatility and regime | dev | not started |  |
 | 3: Positions store | dev | not started |  |
