@@ -65,13 +65,14 @@ class AlertContext:
 @dataclass(frozen=True)
 class Outcome:
     fire: bool
-    state: dict[str, Any]
+    # `None` keeps a fresh watch unarmed (its first look had too little data).
+    state: dict[str, Any] | None
     condition: str
     values: dict[str, float]
     fingerprint: str | None
 
 
-def _quiet(state: dict[str, Any], condition: str) -> Outcome:
+def _quiet(state: dict[str, Any] | None, condition: str) -> Outcome:
     return Outcome(fire=False, state=state, condition=condition, values={}, fingerprint=None)
 
 
@@ -119,7 +120,7 @@ def _level_cross(
 ) -> Outcome:
     prev = previous or {}
     if not bars:
-        return _quiet(dict(prev), "no bars to evaluate")
+        return _quiet(previous, "no bars to evaluate")
     price = bars[-1].close
     band = params.level * params.hysteresis_pct / 100.0
     if params.hysteresis_atr is not None:
@@ -163,7 +164,7 @@ def _structure_break(
 ) -> Outcome:
     prev = previous or {}
     if len(closed) < 2:
-        return _quiet(dict(prev), "not enough closed bars")
+        return _quiet(previous, "not enough closed bars")
     last = closed[-1]
     pivots = swing_pivots(closed[:-1])
     high = next((p for p in reversed(pivots) if p.kind == "high"), None)
@@ -222,7 +223,7 @@ def _position_stop_distance(
     if position.symbol != watch.symbol:
         return _quiet({"in_zone": False}, f"position {position.id} is on {position.symbol}")
     if not bars:
-        return _quiet(dict(previous or {}), "no bars to evaluate")
+        return _quiet(previous, "no bars to evaluate")
     risk = assess_position(
         position,
         position_id=position.id,
@@ -279,7 +280,7 @@ def _funding_extreme(
     if len(window) < MIN_FUNDING_PRINTS:
         return Outcome(
             False,
-            dict(previous or {}),
+            previous,
             f"{len(window)} funding prints in the window (need {MIN_FUNDING_PRINTS})",
             {},
             None,

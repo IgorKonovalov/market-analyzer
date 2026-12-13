@@ -263,7 +263,7 @@ class WatchScheduler:
         Returns 1 if an alert was delivered, 0 otherwise. Errors are contained."""
         try:
             outcome = await self._outcome(watch, bars, now)
-            last_state = outcome.state.get("result") if "result" in outcome.state else None
+            last_state = (outcome.state or {}).get("result")
             await asyncio.to_thread(
                 self._watches.set_state,
                 watch.id,
