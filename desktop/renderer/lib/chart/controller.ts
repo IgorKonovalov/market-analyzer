@@ -8,8 +8,9 @@
  * lines, the agent's horizontal levels (`price_line` overlays), oscillator
  * sub-panes (RSI, MACD histogram, MFI, OBV — the oscillators a `chart.divergences`
  * segment can pivot against), the pattern trendlines, divergence segments, the
- * freeform drawings, annotation and swing-structure markers, and the owner's
- * position overlay.
+ * freeform drawings, annotation and swing-structure markers, the owner's
+ * position overlay, and the studies the agent asks for by overlay (Bollinger
+ * bands, Ichimoku, Fibonacci grids).
  *
  * lightweight-charts 5.2 has no `IPaneApi.setVisible`, so hiding the oscillator
  * stack removes its panes and showing it re-creates them.
@@ -19,6 +20,7 @@ import {
   ColorType,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   createChart,
   createSeriesMarkers,
 } from 'lightweight-charts'
@@ -44,7 +46,9 @@ import {
   readDivergenceColors,
 } from '../divergences'
 import { DrawingPrimitive } from '../drawings'
-import { computeEma, computeSma } from '../indicators'
+import { FIB_ANCHOR_COLOR, fibAnchorLines, fibLevelColor, fibonacciGrid } from '../fibonacci'
+import { IchimokuPrimitive, computeIchimokuGeometry, readIchimokuColors } from '../ichimoku'
+import { computeBbands, computeEma, computeSma } from '../indicators'
 import { annotationsToMarkers, toUtcSeconds, type ChartMarker } from '../markers'
 import type { MarketStructureResult } from '../marketStructure'
 import { computeMacdHist, computeRsi } from '../oscillators'
@@ -86,12 +90,24 @@ const OSCILLATOR_TITLES: Record<OscillatorKind, string> = {
 }
 /** A change-of-character stands apart from the trend colours. */
 const CHOCH_COLOR = '#f59e0b'
+/** Bollinger bands: one static violet for all three lines, on both themes. */
+const BBANDS_COLOR = '#8b5cf6'
+/** The Python `bollinger` defaults, applied when the overlay omits them. */
+const BBANDS_DEFAULT_PERIOD = 20
+const BBANDS_DEFAULT_K = 2
 
 function oscillatorData(kind: OscillatorKind, bars: Bar[]): LineData[] {
   if (kind === 'rsi') return computeRsi(bars)
   if (kind === 'macd') return computeMacdHist(bars)
   if (kind === 'mfi') return computeMfi(bars)
   return computeObv(bars)
+}
+
+interface BbandsLines {
+  period: number
+  upper: ISeriesApi<'Line'>
+  middle: ISeriesApi<'Line'>
+  lower: ISeriesApi<'Line'>
 }
 
 interface OscillatorPane {
@@ -114,6 +130,9 @@ export class ChartController {
   private volume: ISeriesApi<'Histogram'> | null = null
   private oscillators: OscillatorPane[] = []
   private levelLines: IPriceLine[] = []
+  private bbands = new Map<string, BbandsLines>()
+  private fibLines: IPriceLine[] = []
+  private ichimoku: IchimokuPrimitive | null = null
   private positionLines: IPriceLine[] = []
   private zones: PositionZonesPrimitive | null = null
   private annotationMarkers: ISeriesMarkersPluginApi<Time> | null = null
@@ -149,6 +168,8 @@ export class ChartController {
     // zones go first so they paint beneath everything else on the price pane.
     this.zones = new PositionZonesPrimitive()
     series.attachPrimitive(this.zones)
+    this.ichimoku = new IchimokuPrimitive(readIchimokuColors(container))
+    series.attachPrimitive(this.ichimoku)
     const trendlines = new TrendlinePrimitive(readTrendlineColors(container))
     series.attachPrimitive(trendlines)
     const divergence = new DivergencePrimitive('price', readDivergenceColors(container))
@@ -192,6 +213,7 @@ export class ChartController {
     for (const pane of this.oscillators)
       pane.series.applyOptions({ color: this.oscColor(pane.kind) })
     this.trendlinePrimitiveRef.current?.setColors(readTrendlineColors(this.container))
+    this.ichimoku?.setColors(readIchimokuColors(this.container))
     const divColors = readDivergenceColors(this.container)
     this.divergencePricePrimitiveRef.current?.setColors(divColors)
     for (const pane of this.oscillators) pane.divergence.setColors(divColors)
@@ -274,6 +296,87 @@ export class ChartController {
           title: o.label ?? '',
         }),
       )
+  }
+
+  /** The studies the agent asks for by overlay, drawn on the price pane:
+   * Bollinger bands keyed by `period:k`, Ichimoku clouds, and Fibonacci grids as
+   * price lines (the levels plus dashed anchor boundaries). */
+  setStudies(bars: Bar[], overlays: ReadonlyArray<OverlaySpec>): void {
+    const chart = this.chartRef.current
+    const series = this.seriesRef.current
+    if (chart === null || series === null) return
+
+    const wanted = new Map<string, { period: number; k: number }>()
+    for (const o of overlays) {
+      if (o.kind !== 'bbands') continue
+      const period = o.period ?? BBANDS_DEFAULT_PERIOD
+      const k = o.multiplier ?? BBANDS_DEFAULT_K
+      wanted.set(`${period}:${k}`, { period, k })
+    }
+    for (const [key, lines] of this.bbands) {
+      if (wanted.has(key)) continue
+      chart.removeSeries(lines.upper)
+      chart.removeSeries(lines.middle)
+      chart.removeSeries(lines.lower)
+      this.bbands.delete(key)
+    }
+    for (const [key, { period, k }] of wanted) {
+      let lines = this.bbands.get(key)
+      if (lines === undefined) {
+        const band = {
+          color: BBANDS_COLOR,
+          lineWidth: 1 as const,
+          priceLineVisible: false,
+          lastValueVisible: false,
+        }
+        lines = {
+          period,
+          upper: chart.addSeries(LineSeries, band),
+          middle: chart.addSeries(LineSeries, { ...band, lineStyle: LineStyle.Dashed }),
+          lower: chart.addSeries(LineSeries, band),
+        }
+        this.bbands.set(key, lines)
+      }
+      const data = computeBbands(bars, period, k)
+      lines.upper.setData(data.upper)
+      lines.middle.setData(data.middle)
+      lines.lower.setData(data.lower)
+    }
+
+    this.ichimoku?.setGeometries(
+      overlays.filter((o) => o.kind === 'ichimoku').map((o) => computeIchimokuGeometry(bars, o)),
+    )
+
+    for (const line of this.fibLines) series.removePriceLine(line)
+    this.fibLines = []
+    for (const o of overlays) {
+      if (o.kind !== 'fibonacci') continue
+      const grid = fibonacciGrid(bars, o)
+      if (grid === null) continue
+      for (const level of grid.levels) {
+        this.fibLines.push(
+          series.createPriceLine({
+            price: level.price,
+            color: fibLevelColor(level.ratio),
+            lineWidth: 1,
+            axisLabelVisible: true,
+            title: `Fib ${level.ratio}`,
+          }),
+        )
+      }
+      for (const anchor of fibAnchorLines(grid)) {
+        this.fibLines.push(
+          series.createPriceLine({
+            price: anchor.price,
+            color: FIB_ANCHOR_COLOR,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: anchor.title,
+          }),
+        )
+      }
+    }
   }
 
   /** One sub-pane per oscillator kind, in the given order. The stack is rebuilt
@@ -403,6 +506,7 @@ export class ChartController {
         kind: line.kind,
         period: line.period,
       })),
+      ...[...this.bbands.values()].map(({ period }) => ({ kind: 'bbands', period })),
       ...this.oscillators.map((p) => ({ kind: p.kind })),
     ]
   }
@@ -424,6 +528,9 @@ export class ChartController {
     this.volume = null
     this.oscillators = []
     this.levelLines = []
+    this.bbands.clear()
+    this.fibLines = []
+    this.ichimoku = null
     this.positionLines = []
     this.zones = null
     this.annotationMarkers = null

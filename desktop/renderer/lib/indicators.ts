@@ -53,3 +53,39 @@ export function computeSma(bars: ReadonlyArray<Bar>, period: number): LineData[]
   }
   return result
 }
+
+/** Bollinger Bands: three line series sharing the same times. */
+export interface BbandsData {
+  upper: LineData[]
+  middle: LineData[]
+  lower: LineData[]
+}
+
+/**
+ * Bollinger Bands, a mirror of `analysis/indicators.py::bollinger`: an SMA middle
+ * band with outer bands at `k` population standard deviations (denominator
+ * `period`). The value at `i` reads the trailing window `bars[i-period+1..=i]`.
+ * Three empty arrays when `period < 1` or `bars.length < period`.
+ */
+export function computeBbands(bars: ReadonlyArray<Bar>, period = 20, k = 2): BbandsData {
+  if (period < 1 || bars.length < period) return { upper: [], middle: [], lower: [] }
+  const upper: LineData[] = []
+  const middle: LineData[] = []
+  const lower: LineData[] = []
+  for (let i = period - 1; i < bars.length; i++) {
+    let sum = 0
+    for (let j = i - period + 1; j <= i; j++) sum += bars[j].close
+    const mean = sum / period
+    let variance = 0
+    for (let j = i - period + 1; j <= i; j++) {
+      const diff = bars[j].close - mean
+      variance += diff * diff
+    }
+    const sd = Math.sqrt(variance / period)
+    const time = tsOf(bars[i])
+    upper.push({ time, value: mean + k * sd })
+    middle.push({ time, value: mean })
+    lower.push({ time, value: mean - k * sd })
+  }
+  return { upper, middle, lower }
+}

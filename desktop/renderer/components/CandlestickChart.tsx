@@ -8,7 +8,8 @@
  * Defaults (research §5): candles, volume, the agent's horizontal levels and swing
  * structure, plus an optional SMA 50/200 pair and one oscillator pane, both
  * toggled from the toolbar. Agent `ema`/`sma` overlays add lines; `rsi`, `macd`,
- * `mfi` and `obv` add panes; any other overlay kind is ignored with a warning.
+ * `mfi` and `obv` add panes; `bbands`, `ichimoku` and `fibonacci` draw on the
+ * price pane only when sent. Any other overlay kind is ignored with a warning.
  *
  * `window.__test_chart_render__` mirrors what is actually drawn for the e2e specs.
  */
@@ -63,7 +64,15 @@ const MA_PAIR: MaLine[] = [
   { kind: 'sma', period: 50, tone: 'fast' },
   { kind: 'sma', period: 200, tone: 'slow' },
 ]
-const DRAWN_KINDS = new Set(['ema', 'sma', 'price_line', ...OSCILLATOR_KINDS])
+const DRAWN_KINDS = new Set([
+  'ema',
+  'sma',
+  'price_line',
+  'bbands',
+  'ichimoku',
+  'fibonacci',
+  ...OSCILLATOR_KINDS,
+])
 
 interface Props {
   bars: Bar[]
@@ -164,6 +173,10 @@ export function CandlestickChart({
   }, [controller, bars, maLines, syncTestHook])
 
   useEffect(() => controller.setLevels(overlays), [controller, overlays, theme])
+  useEffect(() => {
+    controller.setStudies(bars, overlays)
+    syncTestHook()
+  }, [controller, bars, overlays, syncTestHook])
 
   // RSI by default; the agent's oscillator overlays and any a divergence needs join
   // it. The toolbar toggle hides the whole stack.

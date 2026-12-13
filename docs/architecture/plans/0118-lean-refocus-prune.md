@@ -262,7 +262,8 @@ _(Deviations from the plan, with the commit. Done-whens not satisfiable as state
 - Followup: `HistoryExceededError` and the `history_exceeded` reason have no raiser left; `data/timeframes.py` `max_history` is now only the tools' default read window.
 - Followup: cached Yahoo-sourced rows remain in the `bars` table (source-scoped reads never return them).
 - Bundled tier tables in `advisor/liquidation.py`: Binance BTCUSDT is the published bracket ladder; Binance ETHUSDT, both Bybit tables and the generic alt table are approximations, always labelled `estimate`.
-- Followup: the sidecar `OverlaySpec` vocabulary (`events/chart_types.py`, `update_chart` / `show_chart` descriptions) still admits the 13 overlay kinds the renderer stopped drawing in phase 6; narrowing it changes a public tool shape.
+- Owner (2026-12-13): Bollinger bands, Ichimoku and Fibonacci stay; their renderers are restored on the new controller after e5017ac (on request from `update_chart` / `chart.show`, not chart defaults).
+- Followup: the sidecar `OverlaySpec` vocabulary (`events/chart_types.py`, `update_chart` / `show_chart` descriptions) still admits 10 overlay kinds the renderer does not draw (supertrend, stochastic, stoch_rsi, cci, williams_r, roc, cmf, ad_line, pivot_points, anchored_vwap); narrowing it changes a public tool shape.
 - Followup: lightweight-charts 5.4+ brings `IPaneApi.setVisible` for a true oscillator-pane hide (dependency bump, 14-day cooldown).
 - e5017ac adds `desktop/.prettierignore` for `renderer/types/sidecar/`: the pre-commit prettier pass rewrapped a generated union and `gen-types:check` then reported drift.
 

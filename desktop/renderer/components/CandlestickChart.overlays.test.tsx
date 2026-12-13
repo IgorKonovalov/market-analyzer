@@ -69,6 +69,7 @@ jest.mock('lightweight-charts', () => ({
   ...jest.requireActual('../tests/chartMockShared').seriesDefs,
   createSeriesMarkers: jest.requireActual('../tests/chartMockShared').createSeriesMarkers,
   ColorType: { Solid: 'solid' },
+  LineStyle: { Solid: 0, Dotted: 1, Dashed: 2 },
   createChart: jest.fn(() => fakeChart),
 }))
 
@@ -252,4 +253,22 @@ describe('CandlestickChart — overlays prop (Plan 0007 phase 4.5)', () => {
     expect(fakeChart.removeSeries).toHaveBeenCalledTimes(1)
     expect(removedLineSeries[0]).toBe(overlaySeries)
   })
+
+  it('draws a bbands overlay as three line series and removes all three when dropped', () => {
+    const { rerender } = render(
+      <CandlestickChart bars={FIXTURE_BARS} overlays={[{ kind: 'bbands', period: 20 }]} />,
+    )
+    const hook = window.__test_chart_render__!
+    expect(hook.seriesKinds).toEqual([...kinds(), { kind: 'bbands', period: 20 }].sort(rsiLast))
+    // The MA pair, the RSI pane, and the upper/middle/lower bands.
+    expect(createdLineSeries).toHaveLength(6)
+
+    rerender(<CandlestickChart bars={FIXTURE_BARS} overlays={[]} />)
+    expect(window.__test_chart_render__!.seriesKinds).toEqual(kinds())
+    expect(fakeChart.removeSeries).toHaveBeenCalledTimes(3)
+  })
 })
+
+function rsiLast(a: { kind: string }, b: { kind: string }): number {
+  return Number(a.kind === 'rsi') - Number(b.kind === 'rsi')
+}

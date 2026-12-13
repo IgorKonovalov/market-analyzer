@@ -1,5 +1,6 @@
 /**
- * Client-side swing pivots, the input to the market-structure markers. A mirror of
+ * Client-side swing pivots, the input to the market-structure markers and the
+ * `fibonacci` auto-anchor. A mirror of
  * `analysis/levels.py::swing_pivots`. Trailing by construction: a pivot at bar `j`
  * needs a full wing of right-context, so no bar beyond the series end is read.
  */
@@ -37,4 +38,40 @@ export function swingPivots(bars: Bar[], left = DEFAULT_WING, right = DEFAULT_WI
     }
   }
   return pivots
+}
+
+/** Only pivots within this trailing bar window feed the dominant-swing anchor. */
+export const DOMINANT_SWING_LOOKBACK = 120
+
+export interface SwingAnchors {
+  high: SwingPivot
+  low: SwingPivot
+}
+
+/** The dominant recent swing, the auto-anchor of a `fibonacci` overlay with no
+ * explicit anchor: the largest leg between two consecutive confirmed pivots of
+ * opposite kind within the trailing `lookback` window, ties going to the more
+ * recent leg. A mirror of `analysis/fibonacci.py::dominant_swing`. */
+export function dominantSwing(
+  bars: Bar[],
+  lookback = DOMINANT_SWING_LOOKBACK,
+): SwingAnchors | null {
+  let pivots = swingPivots(bars)
+  if (bars.length > 0) {
+    const cutoff = bars.length - lookback
+    pivots = pivots.filter((p) => p.barIndex >= cutoff)
+  }
+  let bestSpan = -1
+  let best: SwingAnchors | null = null
+  for (let i = 0; i + 1 < pivots.length; i++) {
+    const a = pivots[i]
+    const b = pivots[i + 1]
+    if (a.kind === b.kind || a.barIndex === b.barIndex) continue
+    const span = Math.abs(a.price - b.price)
+    if (span >= bestSpan) {
+      bestSpan = span
+      best = a.kind === 'high' ? { high: a, low: b } : { high: b, low: a }
+    }
+  }
+  return best
 }
