@@ -243,8 +243,8 @@ Commit order keeps the suite green at every step:
 |---|---|---|---|
 | 0: Freeze and archive | architect | done (2026-12-13) | 2201058 |
 | 0b: Harness first: lean skills and CLAUDE.md | skill-creator | done (2026-12-13); deviations: no separate readings log, resume notes go under Notes; the two hooks are byte-identical copies, not ports; `skill-creator` is the `anthropic-skills:skill-creator` plugin plus `llm-skills`, not a project skill | LLM_Skills e36b817; plan row committed with this row |
-| 1: Delete the dead pillars | dev | not started |  |
-| 2: Salvage volatility and regime | dev | done (2026-12-13), run before phase 1; deviations: `VolLevel` low/normal/high is a tercile of a new trailing ATR% percentile rank (bounds 100/3, 200/3), added beside the ported 2-state `VolState` quiet/volatile that feeds the regime label; new fixture `tests/fixtures/btcusdt_1d.json` (365 Binance 1d bars, 2025-06-14..2026-06-13, from the local cache); the byte-identity test against `forecast/` lives until phase 1 deletes `forecast/` | committed with this row |
+| 1: Delete the dead pillars | dev | done (2026-12-13); `src/` 20,115 lines, 25 MCP tools; deviations: steps 1-3 landed as one commit (b5056e8) because the DeFi adapters and repositories import `defi/`; the desktop deletion half of phase 6 (11 views, scan/quote/DeFi paths, nav to Chart/Alerts/Settings, gen-types EMIT) landed in b5056e8 because the pre-commit hook runs desktop typecheck + gen-types:check (owner choice); `contracts/`, `cli.py` + `[project.scripts]`, `prediction/` (convergence screener only), `analysis/quality.py`, the `strategy_signal` watch kind (rows deleted in migration 0013, owner choice) also deleted; the 7-day symbol-list refresh moved to phase 5; `gen:api-docs` / `specs:check` scripts were in the root `package.json`, not `desktop/package.json`; retired secret keys are dropped on read (`RETIRED_SECRET_KEYS`) so an older `secrets.json` loads; tests repaired in b5056e8 (1275 passed, coverage 94% at that commit); gate not re-run after 30f3482 / 3505db9 (owner override 2026-12-13: tests deferred to the tip) | b5056e8, 30f3482, 3505db9; plan row committed with this row |
+| 2: Salvage volatility and regime | dev | done (2026-12-13), run before phase 1; deviations: `VolLevel` low/normal/high is a tercile of a new trailing ATR% percentile rank (bounds 100/3, 200/3), added beside the ported 2-state `VolState` quiet/volatile that feeds the regime label; new fixture `tests/fixtures/btcusdt_1d.json` (365 Binance 1d bars, 2025-06-14..2026-06-13, from the local cache); the byte-identity test against `forecast/` lives until phase 1 deletes `forecast/` | 5db63e0 |
 | 3: Positions store | dev | not started |  |
 | 4: Position risk | dev | not started |  |
 | 5: Data hygiene | dev | not started |  |
@@ -255,6 +255,13 @@ Commit order keeps the suite green at every step:
 ### Notes
 
 _(Deviations from the plan, with the commit. Done-whens not satisfiable as stated, and what was done instead. Followups noticed and not acted on. Resume notes while a phase is checkpointed. One line each. Empty is fine.)_
+
+- Owner override (2026-12-13): no test runs or new tests per phase until the refactor is finished; one test pass at the tip writes the done-when tests of phases 3, 4 and 7 and runs the full gate with coverage.
+- b5056e8 user-visible desktop changes: the price header shows the last loaded bar's close (no `/quote` poll, no in-place forming bar); the Candlesticks / Chart patterns scan buttons and auto-scan on pan are gone (trendlines arrive only via `chart.trendlines`); candle markers come only from persisted annotations.
+- Followup: README beyond Configuration still describes the pre-prune product (backtests, DeFi, Yahoo, 59 tools, 12 tables, gallery links into the deleted `docs/reference/`).
+- Followup: `HistoryExceededError` and the `history_exceeded` reason have no raiser left; `data/timeframes.py` `max_history` is now only the tools' default read window.
+- Followup: cached Yahoo-sourced rows remain in the `bars` table (source-scoped reads never return them).
+- Followup: `desktop/renderer/hooks/useOhlcv.ts` has no importers; `lib/candleGroups.ts` has no live marker producer (phase 6 territory).
 
 ### Close triggers
 
