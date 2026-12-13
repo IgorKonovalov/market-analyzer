@@ -1,12 +1,13 @@
 """User-supplied third-party API-key storage (ADR-0038, Plan 0032 phase 1).
 
 Every market-data source is keyless; the one user-supplied credential left is the
-read-only Binance pair behind the leverage-bracket fetch. Such keys are a different category from the two secrets the app already
-handles — the per-launch renderer bearer (ADR-0011) and the machine-generated
-MCP secret (ADR-0014) — because they are *user-supplied* and must persist across
-launches. They live in a dedicated `0600` `secrets.json` in the user-data dir
-(ADR-0020), the same on-disk model as `mcp-secret.json` — **not** `config.json`
-(the shareable, non-secret config surface) and **not** SQLite (copied as data).
+read-only Binance pair behind the leverage-bracket fetch. Such keys are a different
+category from the two secrets the app already handles — the per-launch renderer
+bearer (ADR-0011) and the machine-generated MCP secret (ADR-0014) — because they are
+*user-supplied* and must persist across launches. They live in a dedicated `0600`
+`secrets.json` in the user-data dir (ADR-0020), the same on-disk model as
+`mcp-secret.json` — **not** `config.json` (the shareable, non-secret config surface)
+and **not** SQLite (copied as data).
 
 Three rules bound the handling (ADR-0038):
 

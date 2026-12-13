@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from market_analyser.persistence.models._base import Base
 from market_analyser.persistence.models.metric_points import MetricPointRow
+from market_analyser.persistence.models.positions import AccountSettingsRow, PositionRow
 from market_analyser.persistence.models.watches import AlertRow, WatchRow
 
 
@@ -68,10 +69,12 @@ class AnnotationRow(Base):
 
 
 __all__ = [
+    "AccountSettingsRow",
     "AlertRow",
     "AnnotationRow",
     "BarRow",
     "Base",
     "MetricPointRow",
+    "PositionRow",
     "WatchRow",
 ]

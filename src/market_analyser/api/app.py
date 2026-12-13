@@ -36,6 +36,7 @@ from market_analyser.api.mcp_app import create_mcp_components
 from market_analyser.api.routes.annotations import router as annotations_router
 from market_analyser.api.routes.events import router as events_router
 from market_analyser.api.routes.ohlcv import router as ohlcv_router
+from market_analyser.api.routes.positions import router as positions_router
 from market_analyser.api.routes.search import router as search_router
 from market_analyser.api.routes.settings import router as settings_router
 from market_analyser.api.routes.settings_stop import router as settings_stop_router
@@ -62,6 +63,10 @@ from market_analyser.events import EventBus
 from market_analyser.persistence.annotations_repository import AnnotationsRepository
 from market_analyser.persistence.engine import apply_migrations, make_session_factory
 from market_analyser.persistence.repositories.metric_points import MetricPointsRepository
+from market_analyser.persistence.repositories.positions import (
+    AccountSettingsRepository,
+    PositionsRepository,
+)
 from market_analyser.persistence.repositories.watches import (
     AlertsRepository,
     WatchesRepository,
@@ -124,6 +129,8 @@ def create_app(
     metric_points_repository: MetricPointsRepository | None = None
     watches_repository: WatchesRepository | None = None
     alerts_repository: AlertsRepository | None = None
+    positions_repository: PositionsRepository | None = None
+    account_repository: AccountSettingsRepository | None = None
     if engine is not None:
         apply_migrations(engine)
         session_factory = make_session_factory(engine)
@@ -134,6 +141,9 @@ def create_app(
         # history (ADR-0055).
         watches_repository = WatchesRepository(session_factory)
         alerts_repository = AlertsRepository(session_factory)
+        # The owner's positions and the one account's risk budget (Plan 0118).
+        positions_repository = PositionsRepository(session_factory)
+        account_repository = AccountSettingsRepository(session_factory)
         if provider is None:
             provider = DefaultMarketDataProvider(
                 bar_repository=BarRepository(session_factory),
@@ -175,6 +185,8 @@ def create_app(
             metric_points_repository=metric_points_repository,
             watches_repository=watches_repository,
             alerts_repository=alerts_repository,
+            positions_repository=positions_repository,
+            account_repository=account_repository,
         )
         if mcp_secret is not None
         else None
@@ -328,6 +340,8 @@ def create_app(
     # routes below (watch list, enable/disable, alert history).
     app.state.watches_repository = watches_repository
     app.state.alerts_repository = alerts_repository
+    app.state.positions_repository = positions_repository
+    app.state.account_repository = account_repository
 
     @app.middleware("http")
     async def bearer_auth(
@@ -430,6 +444,9 @@ def create_app(
     # middleware; mounted only when the alerting repositories exist.
     if watches_repository is not None and alerts_repository is not None:
         app.include_router(watches_router)
+
+    if positions_repository is not None:
+        app.include_router(positions_router)
 
     # `POST /settings/stop` is always registered (no MCP-secret dependency).
     # Renderer-bearer-gated by the central middleware; an agent on `/mcp`

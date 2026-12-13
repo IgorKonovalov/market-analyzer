@@ -50,6 +50,7 @@ from market_analyser.api.mcp_tools.metric_series import register_get_metric_seri
 from market_analyser.api.mcp_tools.multi_timeframe_analysis import (
     register_multi_timeframe_analysis,
 )
+from market_analyser.api.mcp_tools.positions import register_positions
 from market_analyser.api.mcp_tools.prediction_markets import register_prediction_market_tools
 from market_analyser.api.mcp_tools.price_structure import register_price_structure
 from market_analyser.api.mcp_tools.search_symbols import register_search_symbols
@@ -65,6 +66,10 @@ from market_analyser.data.provider import MarketDataProvider
 from market_analyser.data.sources import MetricSeriesSource, PredictionMarketSource
 from market_analyser.events import EventBus
 from market_analyser.persistence.repositories.metric_points import MetricPointsRepository
+from market_analyser.persistence.repositories.positions import (
+    AccountSettingsRepository,
+    PositionsRepository,
+)
 from market_analyser.persistence.repositories.watches import (
     AlertsRepository,
     WatchesRepository,
@@ -86,6 +91,8 @@ def create_mcp_components(
     watches_repository: WatchesRepository | None = None,
     alerts_repository: AlertsRepository | None = None,
     prediction_market_sources: Mapping[str, PredictionMarketSource] | None = None,
+    positions_repository: PositionsRepository | None = None,
+    account_repository: AccountSettingsRepository | None = None,
 ) -> tuple[StreamableHTTPSessionManager, StreamableHTTPASGIApp]:
     """Build the FastMCP server and return its session manager + ASGI handler.
 
@@ -174,6 +181,13 @@ def create_mcp_components(
             server,
             watches_repository=watches_repository,
             alerts_repository=alerts_repository,
+        )
+
+    if positions_repository is not None and account_repository is not None:
+        register_positions(
+            server,
+            positions_repository=positions_repository,
+            account_repository=account_repository,
         )
 
     # streamable_http_app() also lazily constructs the session manager; we call
