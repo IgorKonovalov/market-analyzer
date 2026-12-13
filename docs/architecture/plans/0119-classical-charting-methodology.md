@@ -33,7 +33,7 @@ After 0118 the agent has facts (levels, structure, patterns, derivatives context
 
 ### The checklist (`TradePlan`)
 
-Numeric thresholds come from the digest's `parameters.md` (phase 1, reviewed in phase 3). The values in brackets are **provisional**, from a 2026-12-13 caption sample; dev uses the reviewed value.
+Numeric thresholds are **defaults, not truths**: the curriculum itself leaves most of them to the trader's style, and markets rhyme rather than repeat. What matters is one fixed default per threshold (determinism) and that every check reports which rule fired and at what value, so the owner judges the call, not the number. Only the **verdict-driving** values (the R:R gate, the stop-at-invalidation rule) are verified against the source. Defaults come from the digest's `parameters.md` (phase 1, accepted in phase 3). The values in brackets are **provisional**, from a 2026-12-13 caption sample; dev uses the accepted value.
 
 | # | Item | Measured by | Pass rule |
 |---|---|---|---|
@@ -44,7 +44,7 @@ Numeric thresholds come from the digest's `parameters.md` (phase 1, reviewed in 
 | 5 | Retest status | `retest.py` | throwback / pullback held, or n.a. if no retest yet |
 | 6 | Stop = invalidation | `position_risk` | stop sits beyond the key level by the stop buffer [from `parameters.md`; no provisional value]; not a money stop |
 | 7 | Target from measured move or structure | `measured_move.py`, `detect_levels` | at least one target with an obstacle check |
-| 8 | Reward to risk at the first target | arithmetic | ≥ gate [3] → `verdict="plan"`; watch band [2–3) → `"watch"`; below → `"no_trade"` |
+| 8 | Reward to risk at the first target | arithmetic | ≥ gate [3] → `verdict="plan"`; watch band [2–3) → `"watch"`; below → `"no_trade"`. The gate is the curriculum's; the watch band is this plan's addition |
 | 9 | Context risk | `derivatives_snapshot` | funding percentile not extreme against the side; OI not stacking with price into the entry |
 | 10 | Candlestick context | `patterns.py` | no fresh opposing reversal candle at the level |
 
@@ -87,7 +87,7 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 - **Files touched (private repo):** `knowledge/digest/lessons/<lesson-id>.md`, `knowledge/digest/themes/<theme>.md`, `knowledge/digest/coverage.md`, `knowledge/digest/parameters.md`, `knowledge/digest/conflicts.md`.
 - **Per lesson:** the rules taught (definition, identification, confirmation, stop, target, failure mode, base rate), each numeric value tagged `verified` (read off the chart or stated unambiguously), `unverified` (captions only, may be garbled) or `qualitative`, and the stills that show it by timestamp.
 - **Per theme** (candlesticks; chart patterns; confirmation and levels; trend, MAs and stages; volume; oscillators and divergence; accumulation / distribution; trading wisdom: risk, psychology, process): the consolidated rules with their source lesson ids and one worked example per rule, described in enough geometric detail to rebuild as synthetic bars.
-- **`parameters.md`:** one row per numeric threshold the checklist and detectors use (prior tests for a key level, N closes, % filter, volume ratio, stop buffer, R:R gate and watch band, stage MA periods, squeeze percentile, pattern tolerances), each with value, theme, source lesson ids and tag. It marks which rows drive a `trade_plan` item.
+- **`parameters.md`:** one row per numeric threshold the checklist and detectors use (prior tests for a key level, N closes, % filter, volume ratio, stop buffer, R:R gate and watch band, stage MA periods, squeeze percentile, pattern tolerances), each with value, theme, source lesson ids and tag. It marks which rows drive a `trade_plan` item and which of those drive the **verdict**. Where the curriculum gives no number or leaves it to the trader, the row proposes a default, tagged `qualitative`; readers record what they see and do not dig further for exact values.
 - **Rules:** a lesson in both series is read once and listed under both; two foundation lessons that disagree go to `conflicts.md` with both ids; `no_captions` lessons are read from their stills and marked so in `coverage.md`.
 - **Done when:** every foundation lesson in the manifest has a lesson note and a `coverage.md` row mapping it to at least one theme (or `unavailable`); every numeric value carries a tag; `parameters.md` has a row for every bracketed value in this plan's checklist and module tables.
 
@@ -103,8 +103,8 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 ### Phase 3 — Human review of the digest — 1 day
 
 - **Owner skill:** human
-- **What:** review `parameters.md`, `conflicts.md` and the rules behind the ~20 checklist-driving rows against the stills and, where needed, the video.
-- **Done when:** no checklist-driving `parameters.md` row and no rule it cites carries `unverified` (each is `verified`, corrected, or `qualitative` with the owner's chosen default); every `conflicts.md` entry has a resolution.
+- **What:** accept or change the proposed defaults in `parameters.md` as a table pass; verify against the stills only the verdict-driving rows (R:R gate, stop-at-invalidation rule) and the rules they cite; resolve `conflicts.md`.
+- **Done when:** every checklist-driving `parameters.md` row has an accepted default; every verdict-driving row is `verified` or carries the owner's explicit choice; every `conflicts.md` entry has a resolution.
 
 ### Phase 4 — ADR-0110 — ½ day
 
@@ -178,6 +178,7 @@ Nothing in code: the fusion conviction pipeline this replaces was already delete
 - 2026-12-13: knowledge base moved ahead of the ADR and the dev phases (detector rules and thresholds now come from reviewed cards); acquisition adds video stills of the chart being drawn on; short and wisdom lessons are the foundation and walkthroughs confirmation only; `parameters.md` and `conflicts.md` added; stop buffer and missing-video handling specified; review count aligned to ~20 checklist-driving cards; the separate candlestick-catalog file dropped (the cards are the catalog).
 - 2026-12-13: phase 0 (acquisition tooling and run) moved from skill-creator to dev; skill-creator only edits skills (phases 1, 2, 8 write the `chart-analyst` references and `SKILL.md`).
 - 2026-12-13: reading split from card writing: the architect reads every lesson into a private digest (phases 1–2), the human reviews the digest (phase 3), and skill-creator builds cards from the reviewed digest only (phase 5); dev reads thresholds and example geometry from the digest. Phases renumbered 0–9.
+- 2026-12-13: thresholds are approximate defaults, not truths: phase 3 becomes a defaults pass with source verification only for verdict-driving rows (R:R gate, stop rule); readers stop chasing exact values; the R:R watch band is labelled this plan's addition.
 
 ## Implementation log
 
