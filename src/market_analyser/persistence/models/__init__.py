@@ -2,8 +2,7 @@
 
 Plan 0001 phase 3 introduced `bars`. Plan 0006 phase 2 added `annotations` —
 agent-written chart markers, keyed independently by uuid `id` so two identical
-(symbol, timeframe, event_ts) inserts don't silently dedupe. Plan 0008 phase 3
-adds `backtest_runs` (searchable projection of `BacktestResult`, per ADR-0018).
+(symbol, timeframe, event_ts) inserts don't silently dedupe.
 
 Per ADR-0006, `event_ts` (market time) is distinct from any wall-clock
 timestamp — that gap is what makes historical replay deterministic.
@@ -23,16 +22,7 @@ from sqlalchemy import DateTime, Float, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from market_analyser.persistence.models._base import Base
-from market_analyser.persistence.models.advice_ledger import AdviceLedgerRow
-from market_analyser.persistence.models.backtest_runs import BacktestRunRow
-from market_analyser.persistence.models.defi_position_watches import (
-    DefiPositionAlertRow,
-    DefiPositionWatchRow,
-)
-from market_analyser.persistence.models.defi_tx import DefiTxRow
-from market_analyser.persistence.models.listing_snapshots import ListingSnapshotRow
 from market_analyser.persistence.models.metric_points import MetricPointRow
-from market_analyser.persistence.models.price_snapshots import PriceSnapshotRow
 from market_analyser.persistence.models.watches import AlertRow, WatchRow
 
 
@@ -78,17 +68,10 @@ class AnnotationRow(Base):
 
 
 __all__ = [
-    "AdviceLedgerRow",
     "AlertRow",
     "AnnotationRow",
-    "BacktestRunRow",
     "BarRow",
     "Base",
-    "DefiPositionAlertRow",
-    "DefiPositionWatchRow",
-    "DefiTxRow",
-    "ListingSnapshotRow",
     "MetricPointRow",
-    "PriceSnapshotRow",
     "WatchRow",
 ]
