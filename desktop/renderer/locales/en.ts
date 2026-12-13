@@ -98,6 +98,9 @@ export const en = {
   'chart.draw.hide': 'Hide agent drawing',
   // Drawing readouts (position R:R + range measures, Plan 0104).
   'chart.draw.readout.riskReward': 'R:R {rr}',
+  'chart.draw.readout.target': 'T{n}',
+  'chart.draw.readout.invalidation': 'Invalidation',
+  'chart.draw.readout.liquidation': 'Liquidation',
   'chart.draw.readout.bars': '{n, plural, one {# bar} other {# bars}}',
   'chart.draw.readout.days': '{n, plural, one {# day} other {# days}}',
   'chart.draw.readout.hours': '{n, plural, one {# hour} other {# hours}}',

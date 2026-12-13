@@ -107,6 +107,9 @@ export const ru = {
   'chart.draw.hide': 'Скрыть рисунок агента',
   // Drawing readouts (position R:R + range measures, Plan 0104).
   'chart.draw.readout.riskReward': 'Р/П {rr}',
+  'chart.draw.readout.target': 'Ц{n}',
+  'chart.draw.readout.invalidation': 'Инвалидация',
+  'chart.draw.readout.liquidation': 'Ликвидация',
   'chart.draw.readout.bars': '{n, plural, one {# бар} few {# бара} many {# баров} other {# бара}}',
   'chart.draw.readout.days': '{n, plural, one {# день} few {# дня} many {# дней} other {# дня}}',
   'chart.draw.readout.hours': '{n, plural, one {# час} few {# часа} many {# часов} other {# часа}}',

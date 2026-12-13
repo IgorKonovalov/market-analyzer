@@ -33,6 +33,7 @@ from starlette.routing import Route
 from market_analyser import __version__
 from market_analyser.alerts.scheduler import WatchScheduler
 from market_analyser.api.mcp_app import create_mcp_components
+from market_analyser.api.mcp_tools.position_risk import TierSources
 from market_analyser.api.routes.annotations import router as annotations_router
 from market_analyser.api.routes.events import router as events_router
 from market_analyser.api.routes.ohlcv import router as ohlcv_router
@@ -47,6 +48,11 @@ from market_analyser.api.sse_ticket import SseTicketStore
 from market_analyser.config import default_app_data_dir
 from market_analyser.data.adapters.binance_derivatives import BinanceDerivativesAdapter
 from market_analyser.data.adapters.binance_klines import BinanceKlinesAdapter
+from market_analyser.data.adapters.binance_leverage_brackets import (
+    BinanceLeverageBracketsAdapter,
+    Credentials,
+)
+from market_analyser.data.adapters.bybit_risk_limits import BybitRiskLimitsAdapter
 from market_analyser.data.adapters.coinbase import CoinbaseAdapter
 from market_analyser.data.adapters.coingecko import CoinGeckoAdapter
 from market_analyser.data.adapters.coinmetrics import CoinMetricsCommunityAdapter
@@ -79,6 +85,22 @@ from market_analyser.user_drawings import UserDrawingsMirror
 AUTH_EXEMPT_PATHS: frozenset[str] = frozenset({"/healthz"})
 MCP_PREFIX = "/mcp"
 EVENTS_PATH = "/events"
+
+
+def _binance_read_credentials(
+    secrets_store: SecretsStore | None,
+) -> Callable[[], Credentials | None]:
+    """The Binance read key pair, resolved per call so a key saved in Settings applies
+    without a restart; `None` until both halves are set."""
+
+    def resolve() -> Credentials | None:
+        if secrets_store is None:
+            return None
+        key = secrets_store.get("binance_read_api_key")
+        secret = secrets_store.get("binance_read_api_secret")
+        return (key, secret) if key and secret else None
+
+    return resolve
 
 
 def create_app(
@@ -187,6 +209,10 @@ def create_app(
             alerts_repository=alerts_repository,
             positions_repository=positions_repository,
             account_repository=account_repository,
+            tier_sources=TierSources(
+                binance=BinanceLeverageBracketsAdapter(_binance_read_credentials(secrets_store)),
+                bybit=BybitRiskLimitsAdapter(),
+            ),
         )
         if mcp_secret is not None
         else None

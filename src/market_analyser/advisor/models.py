@@ -188,19 +188,137 @@ class ConsistencyWarning(BaseModel):
     message: str
 
 
+LiquidationBasis = Literal["exchange_reported", "exact", "estimate"]
+RiskFlag = Literal[
+    "stop_breached",
+    "stop_wide",
+    "rr_below_2",
+    "oversized",
+    "liquidation_before_stop",
+    "no_stop",
+    "against_htf_trend",
+]
+
+
+class TargetR(BaseModel):
+    """One target and the R it pays from entry."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    price: float
+    r: float | None
+    source: Literal["owner", "structure"]
+
+
+class LiquidationRead(BaseModel):
+    """Where the venue closes the position. `price` is `None` for spot (no
+    liquidation) and for cross margin (it depends on the whole wallet)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    price: float | None
+    basis: LiquidationBasis | None
+    tier_source: Literal["exchange", "bundled"] | None
+    distance_pct: float | None
+    note: str | None = None
+
+
+class FundingCarry(BaseModel):
+    """Funding cost of holding the position, from the latest stored funding print.
+    Positive `cost_*` is paid by this position, negative is received."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    series_id: str
+    rate: float
+    interval_hours: float
+    as_of: datetime
+    rate_per_8h: float
+    rate_per_day: float
+    rate_annualised: float
+    cost_per_day: float
+    cost_per_day_pct_equity: float | None
+    note: str | None = None
+
+
+class TrailingStop(BaseModel):
+    """Chandelier trailing stop: extreme close since entry less `multiple` x
+    ATR(22), ratcheted so it only moves with the position. Active after +1R."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    price: float | None
+    active: bool
+    multiple: float
+    adx: float | None
+    weak_trend: bool
+
+
+class PositionRisk(BaseModel):
+    """Risk arithmetic for one position against the latest cached bar. Facts and
+    flags only: advisory (ADR-0029), no probability, no action field."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    position_id: int | None
+    symbol: str
+    venue: Venue
+    side: Side
+    timeframe: str
+    as_of: datetime
+    mark: float
+    entry: float
+    size: float
+    notional: float
+    margin: float
+    atr: float | None
+    invalidation: float | None
+    invalidation_source: Literal["owner", "structure"] | None
+    stop: float | None
+    stop_source: Literal["owner", "rule"] | None
+    stop_rule: str
+    stop_trigger: Literal["touch", "close"]
+    stop_distance_atr: float | None
+    r_per_unit: float | None
+    one_r: float | None
+    one_r_pct_equity: float | None
+    current_r: float | None
+    unrealised_pnl: float
+    targets: list[TargetR]
+    nearest_structural_target: TargetR | None
+    account_equity: float | None
+    risk_pct: float | None
+    risk_budget: float | None
+    suggested_size: float | None
+    liquidation: LiquidationRead
+    funding: FundingCarry | None
+    htf_timeframe: str | None
+    htf_trend: Literal["up", "down", "sideways"] | None
+    trailing: TrailingStop | None
+    flags: list[RiskFlag]
+    notes: list[str]
+
+
 __all__ = [
     "AccountSettings",
     "CloseOnly",
     "ConsistencyWarning",
     "FixedStop",
+    "FundingCarry",
+    "LiquidationBasis",
+    "LiquidationRead",
     "MarginMode",
     "Position",
     "PositionInput",
+    "PositionRisk",
     "PositionSource",
     "PositionStatus",
     "ReportedFigures",
+    "RiskFlag",
     "Side",
     "StopRule",
     "StructureMinusAtr",
+    "TargetR",
+    "TrailingStop",
     "Venue",
 ]

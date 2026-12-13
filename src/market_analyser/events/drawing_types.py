@@ -134,6 +134,11 @@ class DrawingSpec(BaseModel):
     points: list[TimePricePoint]
     stop: float | None = None
     target: float | None = None
+    # Position kinds only (Plan 0118): further targets beyond `target`, the
+    # liquidation price, and the thesis invalidation (distinct from the stop).
+    targets: list[float] | None = None
+    liquidation: float | None = None
+    invalidation: float | None = None
     rationale: str | None = None
     basis: str | None = None
     provenance: Literal["agent", "user"]
@@ -170,8 +175,22 @@ class DrawingSpec(BaseModel):
                         "short_position requires target < entry < stop, got "
                         f"stop={self.stop}, entry={entry}, target={self.target}"
                     )
-        elif self.stop is not None or self.target is not None:
-            raise ValueError(f"{self.kind} must not carry stop/target (position kinds only)")
+            long = self.kind == "long_position"
+            for extra in self.targets or []:
+                if (extra <= entry) if long else (extra >= entry):
+                    raise ValueError(f"{self.kind} target {extra} is on the wrong side of entry")
+            if self.invalidation is not None and (
+                (self.invalidation >= entry) if long else (self.invalidation <= entry)
+            ):
+                raise ValueError(f"{self.kind} invalidation is on the wrong side of entry")
+        elif any(
+            v is not None
+            for v in (self.stop, self.target, self.targets, self.liquidation, self.invalidation)
+        ):
+            raise ValueError(
+                f"{self.kind} must not carry stop/target/targets/liquidation/invalidation "
+                "(position kinds only)"
+            )
         return self
 
 

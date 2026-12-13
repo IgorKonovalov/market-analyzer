@@ -29,19 +29,11 @@ exchange-reported liquidation price beats both.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import Literal
 
+from market_analyser.data.types import MarginTier
+
 LiquidationVenue = Literal["binance_usdm", "bybit_uta"]
-
-
-@dataclass(frozen=True)
-class MarginTier:
-    """One maintenance-margin tier: applies from `notional_floor` (inclusive)."""
-
-    notional_floor: float
-    mmr: float
-    maintenance_amount: float
 
 
 def build_tiers(floors_and_rates: Sequence[tuple[float, float]]) -> tuple[MarginTier, ...]:

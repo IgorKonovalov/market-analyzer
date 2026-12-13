@@ -238,6 +238,17 @@ class PredictionMarket(BaseModel):
 
 
 @dataclass(frozen=True)
+class MarginTier:
+    """One perp maintenance-margin tier: applies from `notional_floor` (inclusive),
+    at rate `mmr`, with the venue's maintenance amount (Binance "cum", Bybit "mm
+    deduction") that keeps the maintenance margin continuous across tiers."""
+
+    notional_floor: float
+    mmr: float
+    maintenance_amount: float
+
+
+@dataclass(frozen=True)
 class Coverage:
     """Cache-only read result for backfill scheduling (Plan 0013): the bars
     already cached for a window, plus the gaps still needed to cover it. Computed
@@ -266,6 +277,7 @@ __all__ = [
     "Coverage",
     "CryptoRegime",
     "MacroContext",
+    "MarginTier",
     "MarketOutcome",
     "MarketSentimentSample",
     "PredictionMarket",

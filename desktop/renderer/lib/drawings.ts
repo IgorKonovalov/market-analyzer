@@ -48,6 +48,9 @@ export const DEFAULT_DRAWING_WIDTH = 2
  * themes. */
 export const POSITION_STOP_COLOR = '#e03131'
 export const POSITION_TARGET_COLOR = '#2f9e44'
+/** Liquidation and thesis-invalidation lines on a position box (Plan 0118). */
+export const POSITION_LIQUIDATION_COLOR = '#f08c00'
+export const POSITION_INVALIDATION_COLOR = '#ae3ec9'
 /** Fill opacity for a position's stop/target zones — low enough candles read through. */
 export const POSITION_FILL_ALPHA = 0.1
 
@@ -323,6 +326,20 @@ export function computeDrawingGeometry(
     // (ADR-0029/0099); the rationale rides the hover tooltip, not the canvas.
     const entryLabel =
       spec.provenance === 'agent' ? `${t('chart.draw.advisory')} · ${rrLabel}` : rrLabel
+    // Further targets, the liquidation and the invalidation (Plan 0118) are plain
+    // labelled lines from the entry time; a price off the visible scale is skipped.
+    const extras: DrawingSegment[] = []
+    const line = (price: number | null | undefined, color: string, label: string): void => {
+      if (price == null) return
+      const y = priceToY(price)
+      if (y === null) return
+      extras.push({ x1: entryX, y1: y, x2: right, y2: y, color, label, labelChip: true })
+    }
+    ;(spec.targets ?? []).forEach((price, i) =>
+      line(price, POSITION_TARGET_COLOR, t('chart.draw.readout.target', { n: i + 2 })),
+    )
+    line(spec.invalidation, POSITION_INVALIDATION_COLOR, t('chart.draw.readout.invalidation'))
+    line(spec.liquidation, POSITION_LIQUIDATION_COLOR, t('chart.draw.readout.liquidation'))
     const zone = (y: number): ReadonlyArray<{ x: number; y: number }> => [
       { x: entryX, y: entryY },
       { x: right, y: entryY },
@@ -341,6 +358,7 @@ export function computeDrawingGeometry(
         { x1: entryX, y1: stopY, x2: right, y2: stopY, color: POSITION_STOP_COLOR },
         { x1: entryX, y1: targetY, x2: right, y2: targetY, color: POSITION_TARGET_COLOR },
         { x1: entryX, y1: stopY, x2: entryX, y2: targetY },
+        ...extras,
       ],
       fills: [
         { polygon: zone(stopY), color: POSITION_STOP_COLOR, alpha: POSITION_FILL_ALPHA },

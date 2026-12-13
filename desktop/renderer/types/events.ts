@@ -208,6 +208,10 @@ export interface DrawingSpec {
   points: TimePricePoint[]
   stop?: number | null
   target?: number | null
+  /** Position kinds only (Plan 0118): further targets, liquidation, invalidation. */
+  targets?: number[] | null
+  liquidation?: number | null
+  invalidation?: number | null
   rationale?: string | null
   basis?: string | null
   provenance: DrawingProvenance

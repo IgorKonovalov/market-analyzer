@@ -50,6 +50,7 @@ from market_analyser.api.mcp_tools.metric_series import register_get_metric_seri
 from market_analyser.api.mcp_tools.multi_timeframe_analysis import (
     register_multi_timeframe_analysis,
 )
+from market_analyser.api.mcp_tools.position_risk import TierSources, register_position_risk
 from market_analyser.api.mcp_tools.positions import register_positions
 from market_analyser.api.mcp_tools.prediction_markets import register_prediction_market_tools
 from market_analyser.api.mcp_tools.price_structure import register_price_structure
@@ -59,6 +60,7 @@ from market_analyser.api.mcp_tools.update_chart import register_update_chart
 from market_analyser.api.mcp_tools.volume_read import register_volume_read
 from market_analyser.api.mcp_tools.watches import register_watch_tools
 from market_analyser.data.adapters.binance_derivatives import BinanceDerivativesAdapter
+from market_analyser.data.adapters.bybit_risk_limits import BybitRiskLimitsAdapter
 from market_analyser.data.adapters.coinmetrics import CoinMetricsCommunityAdapter
 from market_analyser.data.adapters.polymarket import PolymarketOddsAdapter
 from market_analyser.data.backfill import BackfillCoordinator
@@ -93,6 +95,7 @@ def create_mcp_components(
     prediction_market_sources: Mapping[str, PredictionMarketSource] | None = None,
     positions_repository: PositionsRepository | None = None,
     account_repository: AccountSettingsRepository | None = None,
+    tier_sources: TierSources | None = None,
 ) -> tuple[StreamableHTTPSessionManager, StreamableHTTPASGIApp]:
     """Build the FastMCP server and return its session manager + ASGI handler.
 
@@ -188,6 +191,22 @@ def create_mcp_components(
             server,
             positions_repository=positions_repository,
             account_repository=account_repository,
+        )
+        # Tier tables are fetched on call only. The default carries Bybit's public
+        # endpoint and no Binance adapter (no key), so liquidation falls back to the
+        # bundled `estimate` table there.
+        register_position_risk(
+            server,
+            provider=provider,
+            event_bus=event_bus,
+            positions_repository=positions_repository,
+            account_repository=account_repository,
+            metric_points_repository=metric_points_repository,
+            tier_sources=(
+                tier_sources
+                if tier_sources is not None
+                else TierSources(bybit=BybitRiskLimitsAdapter())
+            ),
         )
 
     # streamable_http_app() also lazily constructs the session manager; we call
