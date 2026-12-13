@@ -193,8 +193,8 @@ The orphaned `SectorMomentum` and `ConstituentReturn` types in `analysis/types.p
 
 | phase | owner | state | commit |
 |---|---|---|---|
-| 0: Acquisition: captions, stills, manifest | dev | done 2026-12-13 | committed with this row; private repo a819d58..c91a2ec |
-| 1: Reading the foundation | architect | not started |  |
+| 0: Acquisition: captions, stills, manifest | dev | done 2026-12-13 | 397a8c0; private repo a819d58..c91a2ec |
+| 1: Reading the foundation | architect | done 2026-12-13 | committed with this row; private repo e185184, b7d8ac6, 62f12e3 |
 | 2: Reading the walkthroughs | architect | not started |  |
 | 3: Human review of the digest | human | not started |  |
 | 4: ADR-0110 | architect | not started |  |
@@ -213,6 +213,10 @@ _(Deviations from the plan, with the commit. Done-whens not satisfiable as state
 - Phase 0, whisper transcripts spell jargon phonetically (e.g. "Kijin Sen" for Kijun-sen) and are not cased like captions; a keyword search over `raw/` needs loose patterns for those 98 lessons.
 - Phase 0, stills rule extended: each kept still is also saved at native ≤720p beside the 640×360 sheet tiles, because tile text is unreadable (private repo ece931d).
 - Phase 0, files beyond the list: `knowledge/status.py` (read-only run status); fetcher modes `--captions-only`, `--transcribe`, repeatable `--proxy` (one paced worker per exit IP) and a transient `captions_pending` state, none left in the manifest (private repo 18b7e67..aea6da3).
+- Phase 1, digest: 523 lesson notes (522 read, 1 `unavailable`), 10 theme digests, `parameters.md` 197 rows (24 verdict-driving), `conflicts.md` 59 entries (11 verdict-affecting), `coverage.md` 523 rows; one lesson (options terminology) feeds no rule (private repo e185184, b7d8ac6, 62f12e3).
+- Phase 1, reading done by subagents: Sonnet readers wrote the lesson notes (pilot of 15 checked against stills first), Opus agents wrote the theme digests and the cross-theme files from the notes only; the architect checked the verdict-driving sources (3:1 gate, stop at invalidation) against the native stills.
+- Phase 1, themes beyond the list: `indicators-volatility` and `position-management` added; rule kind `management` added to the note template mid-run, so notes from roughly the first 285 daily lessons carry management rules under other kinds (the position-management digest mined all notes).
+- Phase 1, two wisdom lessons were first read by sampling every other caption line; those notes were discarded and re-read in full. Reader-inferred management bullets were dropped at the theme step and are listed per theme.
 - Phase 0, runtime dependencies beyond yt-dlp and ffmpeg: `deno`, `yt-dlp-ejs`, `python-curl_cffi`, `whisper-cpp`, `ggml-vulkan` (all Arch official repos) and the whisper model file, all outside the repo.
 
 ### Close triggers
