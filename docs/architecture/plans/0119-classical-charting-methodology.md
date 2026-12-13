@@ -13,7 +13,7 @@ The owner wants the agent to analyse charts and frame trades **the way a specifi
 
 The **short lessons and the wisdom lessons are the foundation**: they define the rules. The **long-form walkthroughs are confirmation**: they show the rules applied, and every rule records whether the walkthroughs confirm it, add nuance or contradict it. The method is a discretionary checklist: trend first; a diagonal break only *alerts*, the horizontal or lower-high break *confirms*; confirmation by close, N closes, percent filter or volume; the stop sits where the thesis is invalidated at a key horizontal level, never a money stop; targets from the measured move and overhead structure, with polarity; a minimum reward to risk; higher timeframe sets bias, lower timeframe gives the entry; most reversal patterns fail, so ride trends.
 
-**The knowledge base comes first.** The detectors' rules, their numeric defaults and their golden-test geometry are taken from a reviewed digest of the curriculum, not guessed; the skill's concept cards are written from the same digest. Then this plan adds the **deterministic detectors** the method needs, a **`trade_plan` tool that is the checklist itself** (each item pass / fail / n.a. with the measured fact, no conviction scalar), and the candlestick patterns the digest defines.
+**The knowledge base comes first.** The detectors' rules, their numeric defaults and their golden-test geometry are taken from a reviewed digest of the curriculum, not guessed; the skill's concept cards are written from the same digest. Then this plan adds the **deterministic detectors** the method needs, a **`trade_plan` tool that is the checklist itself** (each item pass / fail / pending / n.a. with the measured fact, no conviction scalar), and the candlestick patterns the digest defines.
 
 ## Problem
 
@@ -28,27 +28,27 @@ After 0118 the agent has facts (levels, structure, patterns, derivatives context
 | `analyze_symbol` | Output reshaped to the curriculum's vocabulary: trend (MA ladder, structure, stage 1–4, relative strength vs BTC), key levels with polarity history and last-test outcome, active chart and candle patterns **with confirmation state and measured-move target**, two-level-filter state, retest state, divergences (regular + hidden), volume read (breakout volume ratio, volume trend in consolidation), squeeze state, ATR and vol state. Still facts only. |
 | `detect_chart_patterns` | Gains `confirmation`, `measured_move`, `obstacle` fields. |
 | `multi_timeframe_analysis` | Returns an explicit `htf_bias` / `mtf_structure` / `ltf_trigger` triple and whether they agree. |
-| **`trade_plan`** (new) | The checklist (below). Takes `symbol`, `timeframe`, optional `side` and optional `position_id`; publishes the plan's levels to the chart. Advisory-labelled (ADR-0029). |
-| `position_risk` | Gains `plan_checks`: the same checklist evaluated against an *open* position (thesis still valid? invalidation intact? HTF still agrees? opposing pattern or failed retest at the level?) to frame hold / trim / exit; and `stop_candidates`: the structural stops for the open side (the level whose break would invalidate the thesis, the last confirmed higher low / lower high, a flipped level), the 8 and 34 EMA as trailing references, each with the buffer applied and its distance in price, % and R. Facts only: the agent, using the management cards, says which stop and whether to hold. |
+| **`trade_plan`** (new) | The checklist (below). Takes `symbol`, `timeframe`, optional `side` (omitted: both sides, each with its verdict) and optional `position_id`; publishes the plan's levels to the chart. Advisory-labelled (ADR-0029). |
+| `position_risk` | Gains `plan_checks`: the same checklist evaluated against an *open* position (thesis still valid? invalidation intact? HTF still agrees? opposing pattern or failed retest at the level?) with a deterministic `action` of `hold` / `trim` / `exit` (ADR-0110) and every cue that fired; and `stop_candidates`: the structural stops for the open side (the level whose break would invalidate the thesis, the last confirmed higher low / lower high, a flipped level), the 8 and 34 EMA as trailing references, each with the buffer applied and its distance in price, % and R. Which stop to use stays the agent's call, from the management cards. |
 
 ### The checklist (`TradePlan`)
 
-Numeric thresholds are **defaults, not truths**: the curriculum itself leaves most of them to the trader's style, and markets rhyme rather than repeat. What matters is one fixed default per threshold (determinism) and that every check reports which rule fired and at what value, so the owner judges the call, not the number. Only the **verdict-driving** values (the R:R gate, the stop-at-invalidation rule) are verified against the source. Defaults come from the digest's `parameters.md` (phase 1, accepted in phase 3). The values in brackets are **provisional**, from a 2026-12-13 caption sample; dev uses the accepted value.
+Numeric thresholds are **defaults, not truths**: the curriculum itself leaves most of them to the trader's style, and markets rhyme rather than repeat. What matters is one fixed default per threshold (determinism) and that every check reports which rule fired and at what value, so the owner judges the call, not the number. Only the **verdict-driving** values (the R:R gate, the stop-at-invalidation rule) are verified against the source. Defaults come from the digest's `parameters.md`, accepted in phase 3; [ADR-0110](../adrs/0110-checklist-trade-plan.md) carries the full rule for each item.
 
 | # | Item | Measured by | Pass rule |
 |---|---|---|---|
-| 1 | Higher-timeframe bias agrees with the side | `multi_timeframe_analysis` | HTF trend and stage not opposed |
-| 2 | Thesis names a key horizontal level | `detect_levels` + polarity | level has ≥ N prior tests [2] or a polarity flip |
-| 3 | Confirmation | `confirmation.py` | at least one of: close beyond, N closes [2], % filter [3%], breakout volume ≥ k× 20-bar mean [1.5] — the plan reports which |
+| 1 | Higher-timeframe bias agrees with the side | `multi_timeframe_analysis` | HTF not opposed: a long is opposed by a close below a falling SMA 200 or stage 4 (short mirrors); neutral passes |
+| 2 | Thesis names a key horizontal level | `detect_levels` + polarity | ≥ 2 separate tests (≥ 10 bars apart, ≥ 3× ATR excursion) or a polarity flip; zone ±1% or touch span |
+| 3 | Confirmation | `confirmation.py` | `pass`: ≥ 1 close beyond the zone edge (wick never counts); reports 2 closes, 3% filter, breakout volume ≥ 1.5× prior-20 mean and which fired; `pending`: no close beyond yet; `fail`: closed back inside |
 | 4 | Two-level filter (if entry follows a trendline break) | `two_level_filter.py` | horizontal / lower-high (higher-low) break happened, not just the diagonal |
 | 5 | Retest status | `retest.py` | throwback / pullback held, or n.a. if no retest yet |
-| 6 | Stop = invalidation | `position_risk` | stop sits beyond the key level by the stop buffer [from `parameters.md`; no provisional value]; not a money stop |
-| 7 | Target from measured move or structure | `measured_move.py`, `detect_levels` | at least one target with an obstacle check |
-| 8 | Reward to risk at the first target | arithmetic | ≥ gate [3] → `verdict="plan"`; watch band [2–3) → `"watch"`; below → `"no_trade"`. The gate is the curriculum's; the watch band is this plan's addition |
-| 9 | Context risk | `derivatives_snapshot` | funding percentile not extreme against the side; OI not stacking with price into the entry |
-| 10 | Candlestick context | `patterns.py` | no fresh opposing reversal candle at the level |
+| 6 | Stop = invalidation | `position_risk` | stop beyond the key level's far zone edge, placed 1% beyond it; never a money, percent or MA stop |
+| 7 | Target from measured move or structure | `measured_move.py`, `detect_levels` | first target = measured move (log) capped by the first qualifying level; 1.618 extension in blue sky |
+| 8 | Reward to risk at the first target | arithmetic | entry = last close (retest R:R reported); ≥ 3 → `plan`; 2 ≤ R:R < 3 → `watch`; < 2 → `no_trade`. The gate is the curriculum's; the watch band is this plan's addition |
+| 9 | Context risk | `derivatives_snapshot` | funding not beyond its trailing 90th / 10th percentile against the side; OI not stacking with price into the entry |
+| 10 | Candlestick context | `patterns.py` | no opposing reversal candle at the level in the last 5 bars |
 
-Verdict is one of `plan` / `watch` / `no_trade` and is **derived from items 1, 3, 6, 7, 8 only**; the rest are reported. There is no numeric conviction. Every item carries the fact that justified it and the source bar timestamp.
+Verdict is one of `plan` / `watch` / `no_trade` and is **derived from items 1, 3, 6, 7, 8 only**; the rest are reported: `no_trade` if 1, 3, 6 or 7 fails or R:R < 2; `plan` if 1, 3, 6, 7 pass and R:R ≥ 3; otherwise `watch` (R:R in the band, item 3 `pending`, or a verdict item `n.a.` for lack of data). There is no numeric conviction. Every item carries the fact that justified it and the source bar timestamp.
 
 ### Python additions (`analysis/`)
 
@@ -58,7 +58,7 @@ Verdict is one of `plan` / `watch` / `no_trade` and is **derived from items 1, 3
 | `two_level_filter.py` | State machine: trendline break → `armed`; horizontal or lower-high / higher-low break → `confirmed`; price back inside → `failed`. Over confirmed pivots only. |
 | `retest.py` | Throwback (bullish retest from above) and pullback (bearish retest from below) of a broken level; outcome `held` / `failed` / `pending`. Records polarity flips on `Level`. Also the failed break: spring (false breakdown, recaptured within N bars) and upthrust (false breakout, lost within N bars), each a signal the other way. |
 | `measured_move.py` | Pattern height projected from the breakout for rectangles, flags, triangles, head-and-shoulders, double tops/bottoms; obstacle = first clustered level inside the projection. |
-| `stages.py` | Stage 1–4 from the slope and position of the stage MA [30-period on 1w, 150 on 1d]. |
+| `stages.py` | Stage 1–4 from the slope and position of the stage MA (SMA 30 on 1w, SMA 210 on 1d; flat under 1% per 10 bars). |
 | `bars.py` | Inside bar, double-inside break, outside bar, narrow-range bar, equilibrium-tightening consolidation. |
 | `chart_patterns.py` (+) | Rectangle (box), flag, pennant, high-and-tight, triple top / bottom, rounding top / bottom, cup and handle, broadening and right-angled broadening, channel; each with its horizontal trigger level, invalidation and height for `measured_move.py`. |
 | `ma_ladder.py` | The 8 EMA / 34 EMA / 20 SMA / 50 SMA / 200 SMA stack: price position, stack order, fanned / flattening, slope and distance; trend state vs the 200 SMA; nearest MA support or resistance for trailing. |
@@ -116,6 +116,7 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 - **What:** ADR-0110 — Checklist trade plan replaces fused conviction. Records: the checklist replaces the ADR-0068/0071/0075 conviction pipeline (deleted by 0118); the verdict rule (items 1, 3, 6, 7, 8 only; `plan` / `watch` / `no_trade`); the R:R gate and watch band at their reviewed values; no probabilities or conviction scalars, and if one ever is emitted it must be logged and Brier-scored (research §2); ADR-0029's advisory label on `trade_plan` and `position_risk`. Thresholds are cited as "the reference curriculum", never by name.
 - **Files touched:** `docs/architecture/adrs/0110-checklist-trade-plan.md`, `docs/architecture/adrs/README.md`, this plan (bracketed values replaced by reviewed ones).
 - **Done when:** ADR-0110 committed as `proposed`; its checklist and this plan's agree item for item; no bracketed provisional value remains in this plan.
+- **Owner decisions (2026-12-13):** an unconfirmed setup is `watch` (item 3 `pending`); entry for R:R is the last close; no `side` returns both sides; `plan_checks` carries a deterministic `hold` / `trim` / `exit`.
 
 ### Phase 5 — Concept cards from the digest — 1–2 days
 
@@ -143,16 +144,16 @@ Phases 0–3 build and review the **digest**, and phase 5 turns it into skill ca
 ### Phase 8 — `trade_plan` and `position_risk.plan_checks` — 1–2 days
 
 - **Owner skill:** dev
-- **What:** `advisor/checklist.py` and the `trade_plan` MCP tool; `position_risk` gains `plan_checks` and `stop_candidates`; both publish chart annotations (key level, invalidation, stop, targets, measured-move projection). Implements ADR-0110 exactly; it flips to `accepted` at close.
+- **What:** `advisor/checklist.py` and the `trade_plan` MCP tool; `position_risk` gains `plan_checks` (with the ADR-0110 `action`) and `stop_candidates`; both publish chart annotations (key level, invalidation, stop, targets, measured-move projection). Implements ADR-0110 exactly; it flips to `accepted` at close.
 - **Files touched:** `src/market_analyser/advisor/checklist.py`, `src/market_analyser/api/mcp_tools/trade_plan.py`, `src/market_analyser/api/mcp_tools/position_risk.py`, `tests/advisor/`.
-- **Done when:** `trade_plan("BTC-USD","1d","long")` returns in < 2 s warm with all ten checks populated; a `no_trade` fixture (R:R 1.4) and a `plan` fixture (R:R 3.2, confirmed, HTF agrees) pass, adjusted only if phase 3 moved the gate; `position_risk` on a long from 84 000 above a flipped level at 82 000 and a higher low at 80 500 returns both as `stop_candidates`, nearest first, each with its R distance; gate green.
+- **Done when:** `trade_plan("BTC-USD","1d","long")` returns in < 2 s warm with all ten checks populated; a `no_trade` fixture (R:R 1.4) and a `plan` fixture (R:R 3.2, confirmed, HTF agrees) pass, adjusted only if phase 3 moved the gate; `trade_plan` without `side` returns a long and a short checklist; a fixture with R:R 3.2 and no close beyond the level returns `watch` with item 3 `pending`; `position_risk` on a long from 84 000 above a flipped level at 82 000 and a higher low at 80 500 returns both as `stop_candidates`, nearest first, each with its R distance; the same long returns `action="exit"` after one close below its invalidation, `"trim"` on the first 8 EMA test, `"hold"` otherwise; gate green.
 
 ### Phase 9 — Skill wiring — ½ day
 
 - **Owner skill:** skill-creator
 - **What:** `chart-analyst/SKILL.md` loads cards on demand, requires every answer to name the thesis and the invalidation, forbids probabilities and conviction numbers; `tool-map.md` refreshed to the real field names from phases 6–8.
 - **Files touched (private repo):** `skills/chart-analyst/SKILL.md`, `references/tool-map.md`.
-- **Done when:** the skill answers "analyse BTC 1d and the risk on my long from 84k at 2×" with one `analyze_symbol`, one `position_risk`, one `trade_plan`, no file artifacts, in under 30 s wall time; the skill answers "I'm long ETH from 3 200, keep or exit, and where should my stop be?" by naming the thesis, whether it still holds, one structural stop from `stop_candidates` with its reason, and hold / trim / exit; a fresh session routes the three sample asks from 0118 phase 8 and produces a `trade_plan` with all ten checks on the first attempt. The close (Mode 4 review, ADR-0110 → `accepted`, `git mv` to `done/`) is the architect's ceremony, not a phase.
+- **Done when:** the skill answers "analyse BTC 1d and the risk on my long from 84k at 2×" with one `analyze_symbol`, one `position_risk`, one `trade_plan`, no file artifacts, in under 30 s wall time; the skill answers "I'm long ETH from 3 200, keep or exit, and where should my stop be?" by naming the thesis, whether it still holds, one structural stop from `stop_candidates` with its reason, and the `plan_checks` action with the cue that fired; a fresh session routes the three sample asks from 0118 phase 8 and produces a `trade_plan` with all ten checks on the first attempt. The close (Mode 4 review, ADR-0110 → `accepted`, `git mv` to `done/`) is the architect's ceremony, not a phase.
 
 ## Risks and open points
 
@@ -186,6 +187,7 @@ The orphaned `SectorMomentum` and `ConstituentReturn` types in `analysis/types.p
 - 2026-12-13: thresholds are approximate defaults, not truths: phase 3 becomes a defaults pass with source verification only for verdict-driving rows (R:R gate, stop rule); readers stop chasing exact values; the R:R watch band is labelled this plan's addition.
 - 2026-12-13: live position management ("I am long, hold or exit, where is my stop?") is a first-class use alongside entries and exits on new trades: readers record management rules as their own kind; a `position-management` theme and an open-position walk-through in `process.md`; `position_risk` gains `stop_candidates`; phases 8 and 9 done-whens cover the open-position ask.
 - 2026-12-13: gap analysis of the digest against `analysis/`: phase 6 adds the missing chart patterns (rectangle, flag, pennant and others), an MA ladder read, springs and upthrusts in `retest.py`, double divergence with grades, relative strength vs BTC and candle location against the bands; `stop_candidates` gains the 8 / 34 EMA; tools the author does not use stay cards; phase 6 re-estimated to 4–5 days.
+- 2026-12-13: phase 4 replaced every provisional bracket with the phase 3 values (stage MA 210 on 1d, not 150; stop buffer 1% beyond the far zone edge) and wrote the verdict rule out in full; owner decisions: item 3 gains `pending` (an unconfirmed setup is `watch`), R:R entry is the last close, no `side` returns both sides, and `plan_checks` gains a deterministic `hold` / `trim` / `exit` (was facts only); phase 8 done-when extended to match.
 
 ## Implementation log
 
@@ -196,8 +198,8 @@ The orphaned `SectorMomentum` and `ConstituentReturn` types in `analysis/types.p
 | 0: Acquisition: captions, stills, manifest | dev | done 2026-12-13 | 397a8c0; private repo a819d58..c91a2ec |
 | 1: Reading the foundation | architect | done 2026-12-13 | f81784f; private repo e185184, b7d8ac6, 62f12e3 |
 | 2: Reading the walkthroughs | architect | done 2026-12-13 | ee5a55d; private repo e361b78 |
-| 3: Human review of the digest | human | done 2026-12-13 | committed with this row; private repo edbe581, 58b9ec9 |
-| 4: ADR-0110 | architect | not started |  |
+| 3: Human review of the digest | human | done 2026-12-13 | 17211ab; private repo edbe581, 58b9ec9 |
+| 4: ADR-0110 | architect | done 2026-12-13 | committed with this row |
 | 5: Concept cards from the digest | skill-creator | not started |  |
 | 6: Detectors | dev | not started |  |
 | 7: Candlestick catalog | dev | not started |  |
@@ -224,6 +226,7 @@ _(Deviations from the plan, with the commit. Done-whens not satisfiable as state
 - Phase 3, review run as an owner-and-architect session: the owner chose every checklist-driving row one at a time from a recommendation, and the detector, position-management and card-only rows module by module; the architect recorded the choices in `parameters.md` `## Owner decisions (phase 3)` and `conflicts.md` (private repo edbe581, 58b9ec9).
 - Phase 3, owner changes from the proposed defaults: MA flat threshold 1% per 10 bars (not 0.5%); stage MA 30w on 1w and 210 on 1d (plan bracket said 150); stop buffer 1% beyond the zone's far edge; blue-sky first target the 1.618 extension; regular divergence on OBV and RSI, OBV first; the 2-day time stop dropped; base rates qualitative only on cards. Plan brackets otherwise accepted as written: 2 prior tests, 2 closes, 3%, 1.5x volume, 3:1 gate, 2-3 watch band.
 - Phase 3, no still re-check in this session: the verdict-driving sources (3:1 gate, stop at invalidation) were checked against the stills in phase 1 and accepted as `verified`.
+- Phase 4, four verdict gaps the plan left open went to the owner, not guessed (see Amendments); ADR-0110 also records that `position_risk`'s existing `structure_minus_atr` stop rule stays an owner setting, while `stop_candidates` and `trade_plan` use the 1% zone-edge buffer.
 - Phase 0, runtime dependencies beyond yt-dlp and ffmpeg: `deno`, `yt-dlp-ejs`, `python-curl_cffi`, `whisper-cpp`, `ggml-vulkan` (all Arch official repos) and the whisper model file, all outside the repo.
 
 ### Close triggers

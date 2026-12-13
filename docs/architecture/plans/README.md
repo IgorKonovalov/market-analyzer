@@ -6,13 +6,13 @@ One file per plan (`NNNN-<slug>.md`), authored by `architect`, implemented by th
 
 | # | Plan | Status | One line |
 |---|------|--------|----------|
-| 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | draft | Knowledge base first: captions + chart stills read by the architect into a private digest, reviewed, then turned into skill cards; ADR-0110 (phase 4), detectors and checklist `trade_plan`. Builds on 0118 (closed). |
+| 0119 | [Lean refocus, part 2: classical-charting methodology](0119-classical-charting-methodology.md) | in-progress | Knowledge base first: captions + chart stills read by the architect into a private digest, reviewed, then turned into skill cards; ADR-0110 (phase 4), detectors and checklist `trade_plan`. Builds on 0118 (closed). |
 
 Order: 0119 phases 0 → 9. Nothing else is in flight.
 
 ## Conventions
 
-- **Numbering:** sequential, four digits, independent for plans and ADRs. **Next free plan: 0120. Next free ADR: 0111** (0110 is reserved by Plan 0119). Glob before drafting.
+- **Numbering:** sequential, four digits, independent for plans and ADRs. **Next free plan: 0120. Next free ADR: 0111** (0110 is proposed for Plan 0119). Glob before drafting.
 - **Per-phase state** lives in each plan's `## Implementation log` (one row per phase: owner, state, commit; written by the phase's owner skill inside the phase's commit, with deviations in the row). This index carries plan-level status only.
 - **Status vocabulary:** `draft` → `in-progress` → `done`; or `won't do (ADR-NNNN)` / `abandoned` for plans closed without shipping.
 - **Owner-skill vocabulary (one tag per phase):** `architect` (docs under `docs/architecture/`), `dev` (Python sidecar and `desktop/`), `skill-creator` (the private skills repo: skills, hooks, CLAUDE.md), `human` (what no agent can do: live smokes, credentials, review against source material). ADR-0109 shrank this from the seven values of ADR-0108; `ui-builder` is `dev`.
